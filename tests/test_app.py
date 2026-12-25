@@ -512,3 +512,12 @@ def test_buttons_keep_working_on_a_page_left_open_all_day(app):
 def test_every_page_can_offer_motion_and_never_prefetches_the_export(client):
     page = client.get("/account/").text
     assert "data-ask-motion hidden" in page and '"not": {"href_matches": "/account/export"}' in page
+
+
+def test_every_answer_carries_safety_headers(client):
+    for address in ("/today", "/login", "/static/style.css", "/nope"):
+        headers = client.get(address).headers
+        assert headers["X-Frame-Options"] == "SAMEORIGIN"
+        assert headers["X-Content-Type-Options"] == "nosniff"
+        assert headers["Referrer-Policy"] == "same-origin"
+        assert "no-cache" in headers["Cache-Control"] and "public" not in headers["Cache-Control"]

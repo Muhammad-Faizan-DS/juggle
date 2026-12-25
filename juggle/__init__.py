@@ -54,10 +54,20 @@ def create_app(config=None):
         app.register_blueprint(module.bp)
     register_template_helpers(app)
     register_error_pages(app)
+    app.after_request(add_safety_headers)
     register_commands(app)
     if on_vercel and not os.getenv("DATABASE_URL"):
         prepare_preview(app)
     return app
+
+
+def add_safety_headers(response):
+    """Rules for the browser. A page that sets its own, stricter rule keeps it."""
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")  # no other site may show Juggle inside its own
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("Cache-Control", "private, no-cache")  # pages are personal
+    return response
 
 
 def database_uri():

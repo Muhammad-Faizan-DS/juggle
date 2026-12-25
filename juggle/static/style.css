@@ -29,8 +29,9 @@
 .coral { --tone: var(--coral); --tone-soft: light-dark(#ffe2da, color-mix(in srgb, var(--coral) 24%, #262243)); --tone-ink: light-dark(#ad321a, #ffb19f); }
 .pink { --tone: var(--pink); --tone-soft: light-dark(#ffe0ee, color-mix(in srgb, var(--pink) 24%, #262243)); --tone-ink: light-dark(#a8175b, #ffb0d3); }
 .lilac { --tone: var(--lilac); --tone-soft: light-dark(#ebe5ff, color-mix(in srgb, var(--lilac) 24%, #262243)); --tone-ink: light-dark(#5434bd, #d0c3ff); }
-/* Repeated on every element so each one mixes its own role colour. */
-* { box-sizing: border-box; --tint: light-dark(color-mix(in srgb, var(--role) 14%, #fff), color-mix(in srgb, var(--role) 34%, #262243)); --bright: color-mix(in srgb, var(--role) 62%, #fff); --deep: light-dark(color-mix(in srgb, var(--role) 82%, #000), color-mix(in srgb, var(--role) 50%, #fff)); }
+/* Repeated on every element so each one mixes its own role colour. Bright lifts lightness and
+   saturation together, because mixing in white makes a colour look dusty. */
+* { box-sizing: border-box; --bright: oklch(from var(--role) clamp(.68, l + .16, .86) calc(c * 1.15) h); --tint: light-dark(color-mix(in oklab, var(--bright) 30%, #fff), color-mix(in oklab, var(--bright) 30%, #262243)); --deep: light-dark(color-mix(in srgb, var(--role) 82%, #000), color-mix(in srgb, var(--role) 50%, #fff)); }
 
 [hidden] { display: none !important; }
 html:not(.js) .js-only { display: none; }
@@ -225,9 +226,9 @@ details summary { min-height: 44px; padding: .6rem 0; font-weight: 500; cursor: 
 .sheet h2 { margin-top: .8rem; font-size: 1.3rem; }
 
 /* --- Dollop's world: what to do now --- */
-.world { --air: light-dark(#fff, #1f1850); --sky: linear-gradient(light-dark(color-mix(in srgb, var(--role) 38%, #fff), color-mix(in srgb, var(--role) 14%, #1b1547)), light-dark(color-mix(in srgb, var(--role) 38%, #fff), color-mix(in srgb, var(--role) 48%, #3a2a78)) 80%); --far: color-mix(in srgb, var(--role) 62%, var(--air)); --near: color-mix(in srgb, var(--role) 88%, var(--air)); position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(330px, 1fr); align-items: center; gap: 1rem; min-height: 520px; margin-bottom: 1.4rem; padding: 5.2rem 1rem 2.2rem 2.6rem; border: 2.5px solid var(--edge); border-radius: 34px; box-shadow: 6px 6px 0 var(--pop); view-transition-name: world; }
-.is-morning { --sky: linear-gradient(light-dark(color-mix(in srgb, var(--role) 38%, #fff), #1f1850) 5%, light-dark(color-mix(in srgb, var(--role) 8%, #ffeef0), #4a2f80) 45%, light-dark(#ffeab5, #b0588a) 75%); }
-.is-evening { --sky: linear-gradient(light-dark(color-mix(in srgb, var(--role) 55%, #fff), #1f1850) 5%, light-dark(#ffc6cf, #5a2c78) 45%, light-dark(#ffb77f, #c25a6e) 75%); --far: color-mix(in srgb, var(--role) 72%, var(--air)); --near: color-mix(in srgb, var(--role) 86%, #33204a); }
+.world { --air: light-dark(#fff, #1f1850); --sky: linear-gradient(light-dark(color-mix(in srgb, var(--bright) 46%, #fff), color-mix(in srgb, var(--bright) 14%, #1b1547)), light-dark(color-mix(in srgb, var(--bright) 46%, #fff), color-mix(in srgb, var(--bright) 48%, #3a2a78)) 80%); --far: color-mix(in srgb, var(--bright) 62%, var(--air)); --near: color-mix(in srgb, var(--bright) 88%, var(--air)); position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(330px, 1fr); align-items: center; gap: 1rem; min-height: 520px; margin-bottom: 1.4rem; padding: 5.2rem 1rem 2.2rem 2.6rem; border: 2.5px solid var(--edge); border-radius: 34px; box-shadow: 6px 6px 0 var(--pop); view-transition-name: world; }
+.is-morning { --sky: linear-gradient(light-dark(color-mix(in srgb, var(--bright) 38%, #fff), #1f1850) 5%, light-dark(color-mix(in srgb, var(--bright) 8%, #ffeef0), #4a2f80) 45%, light-dark(#ffeab5, #b0588a) 75%); }
+.is-evening { --sky: linear-gradient(light-dark(color-mix(in srgb, var(--bright) 55%, #fff), #1f1850) 5%, light-dark(#ffc6cf, #5a2c78) 45%, light-dark(#ffb77f, #c25a6e) 75%); --far: color-mix(in srgb, var(--bright) 72%, var(--air)); --near: color-mix(in srgb, var(--bright) 86%, #33204a); }
 .is-night { --sky: color-mix(in srgb, var(--role) 34%, #10142e); --far: color-mix(in srgb, var(--role) 52%, #10142e); --near: color-mix(in srgb, var(--role) 74%, #10142e); }
 .world .sky { position: absolute; z-index: -1; inset: 0; overflow: hidden; border-radius: 31px; background: var(--stars), var(--sky); }
 .sun { position: absolute; left: calc(46% + var(--at) * 38%); top: calc(7% + (var(--at) - .5) * (var(--at) - .5) * 130%); width: 104px; height: 104px; border: 2.5px solid #14161a; border-radius: 50%; background: light-dark(var(--sun), #fff3cf); box-shadow: inset -16px -6px 0 light-dark(transparent, #e4d3a0); }
@@ -239,7 +240,7 @@ details summary { min-height: 44px; padding: .6rem 0; font-weight: 500; cursor: 
 .cloud { position: absolute; top: 9%; left: 34%; width: 130px; overflow: visible; fill: light-dark(#fff, #a59be0); stroke: #14161a; stroke-width: 2.4; stroke-linejoin: round; animation: drift 38s ease-in-out infinite alternate; } .cloud.two { top: 30%; left: 84%; width: 92px; animation-duration: 27s; }
 @keyframes drift { to { translate: 90px; } }
 .land { position: absolute; bottom: 0; left: 0; width: 100%; height: 44%; stroke: #14161a; stroke-width: 2.5; } .land path { vector-effect: non-scaling-stroke; } .far { fill: var(--far); } .near { fill: var(--near); }
-.trees { position: absolute; right: 1.5%; bottom: 17%; width: 104px; stroke: #14161a; stroke-width: 3.5; stroke-linecap: round; fill: color-mix(in srgb, var(--role) 45%, #2fd39a); }
+.trees { position: absolute; right: 1.5%; bottom: 17%; width: 104px; stroke: #14161a; stroke-width: 3.5; stroke-linecap: round; fill: color-mix(in srgb, var(--bright) 18%, #2fd39a); }
 /* Today's row: every finished thing lands in the next slot. */
 .jar { position: absolute; z-index: 1; top: 1.3rem; left: 2.6rem; display: flex; align-items: center; gap: .4rem; max-width: calc(100% - 5.2rem); padding: .4rem .8rem; border: 2.5px solid var(--edge); border-radius: 18px; background: var(--paper); color: var(--ink); }
 .jar span { margin-right: .3rem; font-size: .92rem; font-weight: 700; white-space: nowrap; }
@@ -376,7 +377,7 @@ html:not(.js) .road { display: none; }
 .day h3 { display: flex; justify-content: center; align-items: center; gap: .3rem; height: 2rem; margin: 0 0 .4rem; border: 2px solid transparent; border-radius: 10px; font-size: .92rem; font-weight: 500; letter-spacing: 0; }
 .day.today h3 { border-color: var(--edge); background: var(--sun); color: #14161a; box-shadow: 2px 2px 0 var(--pop); font-weight: 600; }
 .slots { position: relative; height: var(--height); border-radius: 12px; background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--hour)); }
-.block, .block:hover { position: absolute; left: 2px; right: 2px; justify-content: flex-start; align-items: flex-start; gap: .25rem; min-height: 0; padding: 3px 6px; overflow: hidden; border: 1.5px solid var(--edge); border-radius: 10px; background: color-mix(in srgb, var(--role) 42%, var(--card)); box-shadow: none; transform: none; text-align: left; }
+.block, .block:hover { position: absolute; left: 2px; right: 2px; justify-content: flex-start; align-items: flex-start; gap: .25rem; min-height: 0; padding: 3px 6px; overflow: hidden; border: 1.5px solid var(--edge); border-radius: 10px; background: light-dark(color-mix(in oklab, var(--bright) 58%, #fff), color-mix(in srgb, var(--role) 46%, var(--card))); box-shadow: none; transform: none; text-align: left; }
 .block:hover { z-index: 1; border-color: var(--ink); background: var(--bright); color: #14161a; } .today .slots { background-color: light-dark(#fff8e2, #312c56); } .now-line { position: absolute; z-index: 1; left: -3px; right: -3px; height: 3px; border-radius: 2px; background: #e5383b; pointer-events: none; } .now-line::before { content: ""; position: absolute; left: -5px; top: -4px; width: 11px; height: 11px; border-radius: 50%; background: inherit; }
 .block > span { min-width: 0; max-height: max(1lh, round(down, 100%, 1lh)); overflow: hidden; font-size: .78rem; line-height: 1.25; } .block strong { display: block; font-size: inherit; font-weight: 500; line-height: inherit; overflow-wrap: anywhere; hyphens: auto; }
 .block small, .block .icon { display: none; }
