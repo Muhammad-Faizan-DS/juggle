@@ -84,7 +84,7 @@ def steer(user, block, action, now):
         if going:
             return f"“{going.title}” is still running. Finish or move it first."
         minutes = guide_service.session_minutes(block, minute, check_in_for(user, block.day))
-        if not autopilot.start(block, now, max(1, minutes)):
+        if not autopilot.start(user, block, now, max(1, minutes)):
             return "Something else starts in a moment, so wait for that."
     elif action == "extend":
         return autopilot.extend(user, block, now, EXTRA_MINUTES)

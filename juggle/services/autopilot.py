@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from ..extensions import db
 from ..models import Plan, TimeEntry, UserRolePack
-from . import content_service, plan_service
+from . import content_service, plan_service, planner
 from .activity import record
 from .clock import format_minute, monday_of, to_minutes
 
@@ -93,20 +93,22 @@ def refresh(user, now, reason):
 # --- The work happening now ----------------------------------------------------------
 
 
-def start(block, now, minutes):
+def start(user, block, now, minutes):
     """Start a block now, early or late. Returns False if something else is about to begin."""
     minute = to_minutes(now)
     others = [
         other for other in plan_service.version_blocks(block.plan_version, block.day)
-        if other.id != block.id and other.status == "planned"
+        if other.id != block.id and other.status != "missed"
     ]
-    later = [other.start_minute for other in others if other.start_minute > minute]
+    later = [
+        other.start_minute for other in others
+        if other.start_minute > minute and other.status == "planned"
+    ]
     end = min([minute + minutes, DAY_END, *later])
     if end - minute < min(SHORTEST_START, minutes):
         return False
-    end_busy_time(others, minute)
     block.start_minute, block.end_minute, block.started_at = minute, end, now
-    db.session.commit()
+    make_room(user, block, others, now, f"Started {block.title}")
     return True
 
 
@@ -118,11 +120,24 @@ def end_early(block, minute):
         db.session.delete(block)
 
 
-def end_busy_time(blocks, minute):
-    """Someone who is working is not busy any more."""
-    for block in blocks:
-        if block.kind == "busy" and block.start_minute <= minute < block.end_minute:
-            end_early(block, minute)
+def make_room(user, block, others, now, reason):
+    """Clear the time that running work takes: busy time ends, finished and waiting work moves."""
+    minute, replan = to_minutes(now), False
+    for other in others:
+        if other.end_minute <= block.start_minute or other.start_minute >= block.end_minute:
+            continue
+        if other.kind == "busy":
+            end_early(other, block.start_minute)
+        elif other.status == "done":
+            settle(other, block.start_minute)
+        elif other.kind == "work":
+            replan = True
+            if other.start_minute <= minute:  # its time has begun, so the planner would leave it there
+                other.status = "missed"
+    if replan:
+        db.session.flush()
+        plan_service.generate_plan(user, monday_of(block.day), reason=reason)
+    db.session.commit()
 
 
 def extend(user, block, now, minutes):
@@ -132,7 +147,7 @@ def extend(user, block, now, minutes):
         return "Start it first, then I can add time."
     others = [
         other for other in plan_service.version_blocks(block.plan_version, block.day)
-        if other.id != block.id and other.status == "planned"
+        if other.id != block.id and other.status != "missed"
     ]
     start, end = block.start_minute, block.end_minute
     if minute - end > FORGOTTEN:  # the timer was left running, so do not count the gap
@@ -143,27 +158,40 @@ def extend(user, block, now, minutes):
             new_end = other.start_minute
             if new_end <= max(end, minute):
                 return f"{other.title} starts at {format_minute(new_end)}, so there is no room for more."
-    end_busy_time(others, minute)
     block.start_minute, block.end_minute = start, new_end
-    in_the_way = [
-        other for other in others
-        if other.kind == "work" and other.start_minute < new_end and start < other.end_minute
-    ]
-    for other in in_the_way:
-        if other.start_minute < minute:  # its time has begun, so the planner would leave it there
-            other.status = "missed"
-    if in_the_way:
-        db.session.flush()
-        plan_service.generate_plan(user, monday_of(block.day), reason=f"More time for {block.title}")
-    db.session.commit()
+    make_room(user, block, others, now, f"More time for {block.title}")
     return None
 
 
 def finish(block, now):
-    """Log the time really spent when the block was timed."""
-    if block.started_at and block.day == now.date():
-        block.end_minute = max(block.start_minute + 1, min(block.end_minute, to_minutes(now)))
-    plan_service.set_block_status(block, "done")
+    """Log the time really spent when the block was timed, or else the planned time."""
+    if block.status == "done":
+        return
+    minute, today = to_minutes(now), block.day == now.date()
+    if block.started_at and today:
+        block.end_minute = max(block.start_minute + 1, min(block.end_minute, minute))
+    minutes = block.minutes
+    if today:
+        settle(block, minute)
+    plan_service.set_block_status(block, "done", minutes)
+
+
+def settle(block, minute):
+    """Show finished work in the latest free time before now, so its later slot is free again."""
+    taken = [
+        (other.start_minute, other.end_minute)
+        for other in plan_service.version_blocks(block.plan_version, block.day)
+        if other.id != block.id and other.status != "missed"
+    ]
+    clash = any(start < block.end_minute and block.start_minute < end for start, end in taken)
+    if block.end_minute <= minute and (block.started_at or not clash):
+        return
+    gaps = planner.subtract([(0, minute)], taken)
+    if not gaps:
+        return
+    roomy = [gap for gap in gaps if gap[1] - gap[0] >= block.minutes]
+    start, end = roomy[-1] if roomy else max(gaps, key=lambda gap: gap[1] - gap[0])
+    block.start_minute, block.end_minute = max(start, end - block.minutes), end
 
 
 def finish_task(user, task, now):

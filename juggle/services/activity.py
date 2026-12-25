@@ -1,5 +1,5 @@
 """Activity history and notifications. The caller commits."""
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from ..extensions import db
 from ..models import AuditLog, Notification, User
@@ -8,9 +8,14 @@ from ..models import AuditLog, Notification, User
 def take_turn(user_id):
     """One change at a time for each person, so a double click or a second tab cannot clash.
 
-    Postgres holds the lock until the next commit. SQLite ignores it.
+    The lock holds until the next commit. SQLite cannot lock a row, but any write makes
+    other writers wait, so there we save the person's id over itself.
     """
-    db.session.execute(select(User.id).where(User.id == user_id).with_for_update())
+    if db.session.get_bind().dialect.name == "sqlite":
+        lock = update(User).where(User.id == user_id).values(id=User.id)
+    else:
+        lock = select(User.id).where(User.id == user_id).with_for_update()
+    db.session.execute(lock)
 
 
 def record(user, action, subject):

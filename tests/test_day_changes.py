@@ -1,5 +1,7 @@
 """Busy time, tired days, low priority and one-off events."""
-from datetime import datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, time
+from threading import Barrier
 
 import pytest
 from sqlalchemy import select
@@ -247,3 +249,79 @@ def test_a_tired_day_is_not_filled_because_something_big_is_late(demo, client, s
     db.session.commit()
     client.post("/check-in", data={"energy": "1"})
     assert sum(b.minutes for b in work_between(demo, 0, 24) if b.title != "Late") <= 120
+
+
+def overlaps(user):
+    blocks = [b for b in today(user) if b.status != "missed"]
+    return [(a.title, b.title) for a, b in zip(blocks, blocks[1:]) if b.start_minute < a.end_minute]
+
+
+def test_finishing_early_gives_the_later_time_back(demo, client, set_clock):
+    set_clock(NOW)
+    work = work_between(demo, 13, 24)[-1]
+    minutes, title = work.minutes, work.title
+    client.post(f"/blocks/{work.id}/done")
+    finished = next(b for b in today(demo) if b.status == "done")
+    assert finished.title == title and finished.end_minute <= 12 * 60
+    assert finished.minutes == minutes and not overlaps(demo)
+    client.post(f"/blocks/{work.id}/done")
+    assert db.session.scalars(select(m.TimeEntry.minutes)).all() == [minutes]
+
+
+def test_finishing_early_counts_all_the_time_even_without_room_to_show_it(demo, client, set_clock):
+    work = work_between(demo, 9, 24)[-1]
+    minutes = work.minutes
+    set_clock(NOW.replace(hour=0, minute=10))
+    client.post(f"/blocks/{work.id}/done")
+    finished = next(b for b in today(demo) if b.status == "done")
+    assert (finished.start_minute, finished.end_minute) == (0, 10)
+    assert db.session.scalars(select(m.TimeEntry.minutes)).all() == [minutes]
+
+
+def test_starting_clears_work_that_was_finished_ahead(demo, client, set_clock):
+    """Plans saved before this rule can still hold finished work at a later time."""
+    set_clock(NOW)
+    ahead, other = work_between(demo, 13, 24)[:2]
+    title = other.title
+    ahead.status, ahead.start_minute, ahead.end_minute = "done", 12 * 60 + 10, 12 * 60 + 40
+    db.session.commit()
+    client.post(f"/blocks/{other.id}/start")
+    assert running(demo).title == title and not overlaps(demo)
+
+
+def test_starting_something_else_moves_what_was_planned_now(demo, client, set_clock):
+    current, other = [b for b in today(demo) if b.kind == "work"][:2]
+    set_clock(NOW.replace(hour=current.start_minute // 60, minute=current.start_minute % 60))
+    title = other.title
+    client.post(f"/blocks/{other.id}/start")
+    assert running(demo).title == title and not overlaps(demo)
+
+
+def test_a_new_habit_moves_work_that_was_not_started(demo, client, set_clock):
+    set_clock(NOW)
+    block = work_between(demo, 13, 24)[0]
+    begun = block.start_minute + 5
+    set_clock(NOW.replace(hour=begun // 60, minute=begun % 60))
+    db.session.add(m.Routine(
+        user_role_id=demo.life_roles[0].id, name="Walk", steps=[m.RoutineStep(title="Walk", minutes=20, position=1)],
+        start_time=time((begun + 10) // 60, (begun + 10) % 60)))
+    db.session.commit()
+    client.post("/day-changed", data={"reason": "New habit"})
+    assert "Walk" in [b.title for b in today(demo)] and not overlaps(demo)
+
+
+def test_done_in_many_tabs_counts_once(app, demo, login, set_clock):
+    set_clock(NOW)
+    address = f"/blocks/{work_between(demo, 13, 24)[0].id}/done"
+    db.session.rollback()
+    tabs = [login(demo.email) for _ in range(6)]
+    db.session.rollback()
+    ready = Barrier(len(tabs))
+
+    def press(tab):
+        ready.wait()
+        return tab.post(address).status_code
+
+    with ThreadPoolExecutor(len(tabs)) as pool:
+        assert list(pool.map(press, tabs)) == [302] * len(tabs)
+    assert len(db.session.scalars(select(m.TimeEntry.id)).all()) == 1

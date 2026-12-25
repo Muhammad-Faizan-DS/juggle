@@ -118,6 +118,15 @@ class WeekBuilder:
         settled = block.status in ("done", "missed") or block.kind == "busy"
         return settled or bool(block.started_at) or started
 
+    def gives_way(self, block, fixed):
+        """Work whose time has begun but nobody started moves when something fixed now needs the spot."""
+        waiting = block.kind == "work" and block.status == "planned" and block.started_at is None
+        return waiting and block.day == self.today and any(
+            other.day == block.day and other.end_minute > self.now_minute
+            and other.start_minute < block.end_minute and block.start_minute < other.end_minute
+            for other in fixed
+        )
+
     def add_busy(self, day, start, end):
         """Keep busy time as a block, joined with busy time it touches."""
         for block in [b for b in self.kept if b.kind == "busy" and b.day == day]:
@@ -375,6 +384,7 @@ class WeekBuilder:
     def build(self, number):
         fixed = self.fixed_blocks()
         self.warn_about_overlaps(fixed)
+        self.kept = [b for b in self.kept if not self.gives_way(b, fixed)]
         fixed_minutes = Counter()
         for block in fixed:
             if block.kind == "fixed":
@@ -517,8 +527,8 @@ def generate_plan(user, week_start, focus_role_id=KEEP_FOCUS, reason=None, unava
     return version
 
 
-def set_block_status(block, status):
-    """Finishing a block logs its time; undoing that removes the log."""
+def set_block_status(block, status, minutes=None):
+    """Finishing a block logs its time (all of it unless told); undoing that removes the log."""
     for entry in list(block.time_entries):
         db.session.delete(entry)
     if status == "done" and block.user_role_id:
@@ -526,7 +536,7 @@ def set_block_status(block, status):
             TimeEntry(
                 user_role_id=block.user_role_id, task_id=block.task_id,
                 content_item_id=block.content_item_id, time_block_id=block.id,
-                spent_on=block.day, minutes=block.minutes, note=block.title,
+                spent_on=block.day, minutes=minutes or block.minutes, note=block.title,
             )
         )
     if status != "done":

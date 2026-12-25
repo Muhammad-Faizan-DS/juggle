@@ -268,7 +268,7 @@ def test_plan_has_no_overlaps_and_respects_rules(client, demo):
 
 def test_finish_undo_and_replan(client, demo, set_clock):
     block = next(b for b in latest(demo).blocks if b.kind == "work" and b.day == WEEK)
-    title, start = block.title, block.start_minute
+    title = block.title
     client.post(f"/blocks/{block.id}/done")
     client.post(f"/blocks/{block.id}/done")
     assert len(db.session.scalars(select(m.TimeEntry)).all()) == 1
@@ -282,8 +282,8 @@ def test_finish_undo_and_replan(client, demo, set_clock):
     assert response.status_code == 302
     version = latest(demo)
     assert version.number == 2 and version.adjustments[0].lost_minutes == 180
-    kept = [b for b in version.blocks if (b.day, b.start_minute, b.title) == (WEEK, start, title)]
-    assert len(kept) == 1 and kept[0].status == "done" and len(kept[0].time_entries) == 1
+    kept = [b for b in version.blocks if (b.day, b.status, b.title) == (WEEK, "done", title)]
+    assert len(kept) == 1 and kept[0].end_minute <= 8 * 60 and len(kept[0].time_entries) == 1
     fresh = [b for b in version.blocks if b.kind == "work" and b.day == WEEK and b.start_minute >= 900]
     assert all(b.start_minute >= 18 * 60 for b in fresh)
     # A block from the old version can no longer be changed.
