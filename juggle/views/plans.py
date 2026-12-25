@@ -300,7 +300,7 @@ def week(week_start, number=None):
         "plans/week.html", plan=plan, version=version, latest=latest, form=form,
         week_start=week_start, days=[week_start + timedelta(days=i) for i in range(7)],
         grid=make_grid(plan_service.version_blocks(version)), comments=comments,
-        adjustments=adjustments, today=local_now(g.user).date(),
+        adjustments=adjustments, today=local_now(g.user).date(), now=local_now(g.user),
         can_plan=can_plan(week_start), timedelta=timedelta,
         roles=plan_service.active_roles(g.user),
     )

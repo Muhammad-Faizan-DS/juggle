@@ -6,7 +6,7 @@ means adding a description here, not another copy of four views and templates.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from . import models as m
 from .extensions import db
@@ -371,3 +371,16 @@ def grouped_resources(user):
         if user.is_admin or not resource.is_admin:
             groups.setdefault(resource.group, []).append(resource)
     return groups
+
+
+def count_records(user):
+    """How many records of each type the user has, counted in one query."""
+    resources = [resource for group in grouped_resources(user).values() for resource in group]
+    totals = [
+        resource.query(user).with_only_columns(
+            func.count(resource.model.id), maintain_column_froms=True
+        ).scalar_subquery()
+        for resource in resources
+    ]
+    row = db.session.execute(select(*totals)).one()
+    return {resource.slug: total for resource, total in zip(resources, row)}

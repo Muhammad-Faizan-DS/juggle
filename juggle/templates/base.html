@@ -38,7 +38,8 @@
   </div>
 </header>
 {% set path = request.endpoint or "" %}
-<main id="main" class="{{ 'sky' if path.startswith(('plans.week', 'plans.review')) else 'coral' if path.startswith('content.') else 'lilac' if path.startswith(('manage.', 'onboarding.')) else 'pink' if path.startswith(('account.', 'teams.')) else 'mint' }}">
+{% set tone = 'sky' if path.startswith(('plans.week', 'plans.review')) else 'coral' if path.startswith('content.') else 'lilac' if path.startswith(('manage.', 'onboarding.')) else 'pink' if path.startswith(('account.', 'teams.')) else 'mint' %}
+<main id="main" class="{{ tone }}">
   <div class="flashes" data-region="flashes">
   {% for category, message in get_flashed_messages(with_categories=true) %}
   <p class="flash {{ category }}" role="status"{% if category == "party" %} data-party{% endif %}>{{ ui.dollop("oops" if category == "error" else "cheer") }}<span>{{ message }}</span></p>
@@ -46,6 +47,8 @@
   </div>
   {% block content %}{% endblock %}
 </main>
+<div class="ground {{ tone }}" aria-hidden="true"><svg viewBox="0 0 1440 170" preserveAspectRatio="none"><path class="far" d="M-9 90C150 20 330 10 520 62s330 52 520-4 300-44 420 8v120H-9z"/><path class="near" d="M-9 132c220-54 460-44 690-6s500 30 780-26v90H-9z"/></svg>
+<svg class="wood" viewBox="0 0 230 120"><path d="M42 74v46M108 56v64M190 82v38"/><circle cx="42" cy="50" r="30"/><circle cx="108" cy="36" r="33"/><path class="pine" d="M190 14l30 74h-60z"/></svg></div>
 <div class="win" role="status" data-win></div>
 </body>
 </html>

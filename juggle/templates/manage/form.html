@@ -1,8 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ "Change" if item else "Add" }} {{ resource.singular }}{% endblock %}
 {% block content %}
-<div class="narrow">{{ ui.back(url_for("manage.index", slug=resource.slug), resource.plural) }}<h1>{{ "Change" if item else "New" }} {{ resource.singular }}</h1>
-{% if resource.help %}<p class="muted">{{ resource.help }}</p>{% endif %}
+<div class="narrow">{{ ui.back(url_for("manage.index", slug=resource.slug), resource.plural) }}{{ ui.perch(("Change " if item else "New ") ~ resource.singular, resource.help or "") }}
 <form method="post" class="card">{{ form.hidden_tag() }}
 {# What is needed comes first. The rest waits behind "More". #}
 {% set main, extra = [], [] %}

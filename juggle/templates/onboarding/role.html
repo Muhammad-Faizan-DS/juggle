@@ -1,17 +1,16 @@
 {% extends "base.html" %}
 {% block title %}{{ role.name }}{% endblock %}
 {% macro shelf(title, items, slug, param="user_role_id") %}
-<section class="card">
-  <h2>{{ ui.pebble(RESOURCE_ICONS[slug], role.color, "tiny") }}{{ title }}</h2>
+<section class="card" style="--role: {{ role.color }}; --tone: var(--bright)">
+  {{ ui.lid(title, RESOURCE_ICONS[slug]) }}
   <ul class="rows">{% for item in items[:8] %}<li><a class="grow" href="{{ url_for('manage.edit', slug=slug, record_id=item.id, next=request.path) }}">{{ item }}</a>{{ ui.icon("right") }}</li>{% endfor %}</ul>
   <a class="button quiet" href="{{ url_for('manage.create', slug=slug, next=request.path, **{param: role.id}) }}">{{ ui.icon("plus") }}Add</a>
 </section>
 {% endmacro %}
 {% block content %}
 {{ ui.back(url_for("manage.index", slug="roles"), "My roles") }}
-<div class="heading"><h1>{{ ui.pebble(role|role_icon, role.color, "big") }}{{ role.name }}</h1>
-<a class="button quiet" href="{{ url_for('manage.edit', slug='roles', record_id=role.id, next=request.path) }}">{{ ui.icon("pencil") }}Change</a></div>
-<p>{{ role.weekly_hours }} hours a week{% if role.weekly_limit_hours %}, {{ role.weekly_limit_hours }} at most{% endif %}{% if role.people %}. With {{ role.people }}{% endif %}</p>
+{% set hours = role.weekly_hours ~ " hours a week" ~ (", " ~ role.weekly_limit_hours ~ " at most" if role.weekly_limit_hours else "") ~ (". With " ~ role.people if role.people else "") %}
+{% call ui.place(role.name, hours, "board", hat=role|role_icon, role=role) %}<a class="button quiet" href="{{ url_for('manage.edit', slug='roles', record_id=role.id, next=request.path) }}">{{ ui.icon("pencil") }}Change</a>{% endcall %}
 <div class="columns">
 {% if role.has_fixed_times %}{{ shelf("Set times", role.commitments, "commitments") }}{% endif %}
 {% if role.has_deadlines or role.has_repeating_work %}{{ shelf("Things to do", role.tasks|selectattr("status", "equalto", "open")|list, "tasks") }}{% endif %}

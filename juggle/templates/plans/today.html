@@ -36,25 +36,25 @@
   {% else %}<p class="muted">Nothing is planned. I'll have it ready in the morning.</p>{% endif %}
 </section>
 
-<div class="columns below">
-  <section class="card" data-region="energy"><h2>How's your energy?</h2>
+<div class="split even below">
+  <div><section class="card sunny" data-region="energy">{{ ui.lid("How's your energy?", "face") }}
     <form method="post" action="{{ url_for('plans.save_check_in') }}" class="faces" data-live="yes">{{ ui.csrf() }}
     {% for value, label in [(1, "Empty"), (2, "Low"), (3, "Okay"), (4, "Good"), (5, "Full")] %}<button name="energy" value="{{ value }}" class="face-button" aria-pressed="{{ 'true' if check_in and check_in.energy == value else 'false' }}">{{ ui.face(value) }}{{ label }}</button>{% endfor %}</form>
     <p class="muted">{% if check_in and check_in.energy <= 2 %}Got it. I'll only ask for 10 minutes at a time.{% else %}Tap if it's a tired day and I'll ask for less.{% endif %}</p></section>
 
-  {% if routines %}<section class="card" data-region="routines"><h2>Habits</h2><div class="habits">
+  {% if routines %}<section class="card mint" data-region="routines">{{ ui.lid("Habits", "loop", (logged|length ~ " of " ~ routines|length)) }}<div class="habits">
   {% for routine in routines %}{% set on = routine.id in logged %}
     <form method="post" action="{{ url_for('plans.log_routine', routine_id=routine.id) }}" class="inline" data-live="{{ 'yes' if on else 'catch' }}" data-color="{{ routine.user_role.color }}">{{ ui.csrf() }}
-    <button class="habit{{ ' is-on' if on }}" aria-pressed="{{ 'true' if on else 'false' }}" style="--role: {{ routine.user_role.color }}"><span class="tick">{% if on %}{{ ui.icon("check") }}{% endif %}</span>{{ routine.name }}</button></form>
-  {% endfor %}</div></section>{% endif %}
+    <button class="habit{{ ' is-on' if on }}" aria-pressed="{{ 'true' if on else 'false' }}" style="--role: {{ routine.user_role.color }}"><span class="tick">{{ ui.icon("check" if on else routine.user_role|role_icon) }}</span>{{ routine.name }}</button></form>
+  {% endfor %}</div></section>{% endif %}</div>
 
-  <section class="card" data-region="due"><h2>Coming up</h2>
+  <section class="card coral" data-region="due">{{ ui.lid("Coming up", "flag") }}
   <ul class="rows">{% for task in deadlines[:4] %}
-    <li><span class="when{{ ' late' if task.due_date < now.date() }}">{{ task.due_date|sleeps(now.date()) }}</span>
+    <li>{{ ui.pebble(task.user_role|role_icon, task.user_role.color) }}<span class="when{{ ' late' if task.due_date < now.date() }}">{{ task.due_date|sleeps(now.date()) }}</span>
     <a class="grow" href="{{ url_for('manage.edit', slug='tasks', record_id=task.id, next=url_for('plans.today')) }}">{{ task.title }}</a>
     {{ ui.post_button(url_for("plans.complete_task", task_id=task.id), "", "round", live="catch", color=task.user_role.color, glyph="check", name="Finish " ~ task.title) }}</li>
   {% else %}<li class="muted">Nothing due this week.</li>{% endfor %}
-  {% for post in posts %}<li><span class="when">{{ post.scheduled_at.strftime("%H:%M") }}</span><a class="grow" href="{{ url_for('manage.edit', slug='posts', record_id=post.id, next=url_for('plans.today')) }}">Post: {{ post }}</a></li>{% endfor %}</ul>
+  {% for post in posts %}<li>{{ ui.pebble("horn", "#ff62a5") }}<span class="when">{{ post.scheduled_at.strftime("%H:%M") }}</span><a class="grow" href="{{ url_for('manage.edit', slug='posts', record_id=post.id, next=url_for('plans.today')) }}">Post: {{ post }}</a></li>{% endfor %}</ul>
   <a class="button" href="{{ url_for('manage.create', slug='tasks', next=url_for('plans.today')) }}">{{ ui.icon("plus") }}Something new came up</a></section>
 </div>
 {% endif %}

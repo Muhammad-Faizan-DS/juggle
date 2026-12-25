@@ -2,13 +2,13 @@
 {% block title %}{{ resource.plural }}{% endblock %}
 {% block content %}
 {{ ui.back(url_for("manage.hub"), "My setup") }}
-<div class="heading"><h1>{{ resource.plural }}</h1><a class="button go" href="{{ url_for('manage.create', slug=resource.slug) }}">{{ ui.icon("plus") }}Add {{ resource.singular }}</a></div>
-{% if resource.help %}<p class="muted">{{ resource.help }}</p>{% endif %}
+{% call ui.place(resource.plural, resource.help or (page.total ~ (" is" if page.total == 1 else " are") ~ " on my list" if page.total else "Nothing here yet"), "board") %}<a class="button go" href="{{ url_for('manage.create', slug=resource.slug) }}">{{ ui.icon("plus") }}Add {{ resource.singular }}</a>{% endcall %}
 {% if page.items %}
-<ul class="card rows things">
+<ul class="things" data-region="things">
 {% for item in page.items %}
 {% set role = item if resource.slug == "roles" else item.user_role if "user_role" in resource.columns else None %}
-<li>{{ ui.pebble(role|role_icon if resource.slug == "roles" else RESOURCE_ICONS.get(resource.slug, "sliders"), role.color if role else "#6b6280") }}
+<li{% if resource.slug == "tasks" and item.status == "done" %} class="is-finished"{% endif %} style="--role: {{ role.color if role else '#6b6280' }}">{% if resource.slug == "tasks" and item.status == "open" %}{{ ui.post_button(url_for("plans.complete_task", task_id=item.id), "", "finish-it", next=request.path, live="catch", color=item.user_role.color, glyph="check", name="Finish " ~ item.title) }}{% endif %}
+  {{ ui.pebble(role|role_icon if role and resource.slug in ("roles", "tasks") else RESOURCE_ICONS.get(resource.slug, "sliders"), role.color if role else "#6b6280") }}
   <div class="grow"><a class="name" href="{{ url_for('onboarding.role_details', role_id=item.id) if resource.slug == 'roles' else url_for('manage.edit', slug=resource.slug, record_id=item.id) }}">{{ item|cell(resource.columns[0]) }}</a>
   <dl>{% for column in resource.columns[1:] %}{% set value = item|cell(column) %}{% if value not in ("–", "Open", "Active") %}{% set glyph = "star" if column == "user_role" else column|column_icon %}<div><dt{% if glyph %} class="hidden"{% endif %}>{{ resource.column_label(column) }}</dt><dd>{% if glyph and glyph != "star" %}{{ ui.icon(glyph) }}{% endif %}{{ value }}</dd></div>{% endif %}{% endfor %}</dl></div>
   <a class="button quiet round" aria-label="Edit {{ item|cell(resource.columns[0]) }}" href="{{ url_for('manage.edit', slug=resource.slug, record_id=item.id) }}">{{ ui.icon("pencil") }}</a>

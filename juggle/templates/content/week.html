@@ -1,21 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Posts{% endblock %}
 {% block content %}
-<div class="heading"><h1>Posts, {{ week_start.strftime("%d %B") }}</h1>
-<div class="row"><a class="button quiet round" aria-label="Previous week" href="{{ url_for('content.week', week_start=week_start - timedelta(days=7)) }}">{{ ui.icon("left") }}</a>
-<a class="button quiet round" aria-label="Next week" href="{{ url_for('content.week', week_start=week_start + timedelta(days=7)) }}">{{ ui.icon("right") }}</a></div></div>
+{% set planned = by_day.values()|map("length")|sum %}
+{% call ui.place("Posts, " ~ week_start.strftime("%d %B"), ("1 post" if planned == 1 else planned ~ " posts") ~ " this week" if planned else "No posts yet this week", "megaphone", hat="camera") %}<a class="button quiet round" aria-label="Previous week" href="{{ url_for('content.week', week_start=week_start - timedelta(days=7)) }}">{{ ui.icon("left") }}</a>
+<a class="button quiet round" aria-label="Next week" href="{{ url_for('content.week', week_start=week_start + timedelta(days=7)) }}">{{ ui.icon("right") }}</a>{% endcall %}
 {% if not accounts %}{{ ui.empty("Where do you post? Tell me and I'll plan it.", url_for("manage.create", slug="accounts"), "Add an account") }}
 {% else %}
 {% if open_slots %}<section class="card hint big">{{ ui.dollop("wave") }}<div class="grow"><h2>{{ open_slots|length }} empty {{ "spot" if open_slots|length == 1 else "spots" }}</h2>
 <p>{% if ideas %}You have {{ ideas|length }} {{ "idea" if ideas|length == 1 else "ideas" }} waiting. Shall I match them up?{% else %}Give me an idea and I'll find it a spot.{% endif %}</p>
 {% if ideas %}{{ ui.post_button(url_for("content.fill", week_start=week_start), "Fill them for me", "go") }}{% else %}<a class="button go" href="{{ url_for('manage.create', slug='ideas', next=request.path) }}">{{ ui.icon("bulb") }}Add an idea</a>{% endif %}</div></section>{% endif %}
+{% set tones = ["pink", "sky", "mint", "lilac", "coral"] %}{% set looks = {} %}{% for account in accounts %}{% set _ = looks.update({account.id: tones[loop.index0 % 5]}) %}{% endfor %}
+<section class="stage" aria-label="Posts by day">{% for day, posts in by_day.items() %}<div class="stage-day{{ ' today' if day == today }}{{ ' past' if day < today }}{{ ' is-empty' if not posts }}"><h3>{{ day.strftime("%a") }}<b>{{ day.day }}</b></h3>
+  {% for post in posts %}<a class="show {{ looks[post.account_id] }}{{ ' is-live' if post.status == 'published' }}" href="{{ url_for('manage.edit', slug='posts', record_id=post.id, next=request.path) }}"><small>{{ post.scheduled_at.strftime("%H:%M") }} {{ post.account.platform.name }}</small><strong>{{ post.content_item.title }}</strong><span class="state">{{ ui.icon(OPTION_ICONS[post.status|capitalize]) }}{{ post.status|capitalize }}</span></a>{% endfor %}</div>{% endfor %}</section>
 <div class="columns">
-{% for account in accounts %}<section class="card"><h2>{{ ui.pebble("horn", account.user_role.color, "tiny") }}{{ account.platform.name }}</h2>
-<ul class="rows">{% for post in by_account[account.id] %}<li><span class="when">{{ post.scheduled_at.strftime("%a %H:%M") }}</span><a class="grow" href="{{ url_for('manage.edit', slug='posts', record_id=post.id, next=request.path) }}">{{ post.content_item.title }}</a><span class="state {{ post.status }}" title="{{ post.status|capitalize }}">{{ ui.icon(OPTION_ICONS[post.status|capitalize]) }}<span class="hidden">{{ post.status }}</span></span></li>
-{% else %}<li class="muted">No posts this week.</li>{% endfor %}</ul>
-<p class="muted">Works best: {{ account.platform.best_format|lower }}</p>
+{% for account in accounts %}<section class="card {{ looks[account.id] }}">{{ ui.lid(account.platform.name, "horn", by_account[account.id]|length ~ " this week") }}
+<p>Works best: {{ account.platform.best_format|lower }}</p>
 <a class="button quiet" href="{{ url_for('manage.create', slug='slots', account_id=account.id, next=request.path) }}">{{ ui.icon("plus") }}Posting time</a></section>{% endfor %}
-<section class="card"><h2>{{ ui.pebble("bulb", "#b8730a", "tiny") }}Idea jar</h2><ul class="rows">{% for idea in ideas[:8] %}<li><a class="grow" href="{{ url_for('manage.edit', slug='ideas', record_id=idea.id, next=request.path) }}">{{ idea.title }}</a></li>{% else %}<li class="muted">Empty. Drop one in.</li>{% endfor %}</ul>
+<section class="card sunny">{{ ui.lid("Idea jar", "bulb", ideas|length ~ " waiting" if ideas else "") }}
+<div class="ideas">{% for idea in ideas[:8] %}<a href="{{ url_for('manage.edit', slug='ideas', record_id=idea.id, next=request.path) }}">{{ idea.title }}</a>{% else %}<p class="muted">Empty. Drop one in.</p>{% endfor %}</div>
 <a class="button quiet" href="{{ url_for('manage.create', slug='ideas', next=request.path) }}">{{ ui.icon("plus") }}Idea</a></section>
 </div>{% endif %}
 {% endblock %}

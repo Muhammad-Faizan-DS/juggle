@@ -1,9 +1,10 @@
 """Stars, tricks and the streak. All of them are counted from finished work."""
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from juggle.extensions import db
-from juggle.models import RoutineLog, Task, User
+from juggle.models import AuditLog, RoutineLog, Task, User
+from juggle.resources import count_records, get_resource
 from juggle.seed import COACH_EMAIL
 from juggle.services import autopilot, plan_service, rewards
 from juggle.services.clock import local_now, monday_of
@@ -95,3 +96,35 @@ def test_me_shows_learned_and_locked_tricks(client):
     page = client.get("/account/").text
     assert page.count('class="known') == 1 and page.count('class="locked') == len(rewards.TRICKS) - 1
     assert 'data-sound="off"' in page
+
+
+def test_setup_counts_only_my_records(demo, client):
+    mine = len(db.session.scalars(get_resource("tasks", demo).query(demo)).all())
+    assert mine and count_records(demo)["tasks"] == mine
+    coach = db.session.scalar(db.select(User).filter_by(email=COACH_EMAIL))
+    assert count_records(coach)["tasks"] == 0
+    assert f"<span>Tasks</span><b>{mine}</b>" in client.get("/manage/").text
+
+
+def test_finishing_from_the_task_list_stays_on_the_list(demo, client):
+    task = next(t for role in demo.life_roles for t in role.tasks if t.status == "open")
+    answer = client.post(f"/tasks/{task.id}/complete", data={"next": "/manage/tasks"})
+    assert answer.location == "/manage/tasks"
+    page = client.get("/manage/tasks").text
+    assert "is-finished" in page and f'"/tasks/{task.id}/complete"' not in page
+
+
+def test_posts_show_on_their_day(demo, client):
+    page = client.get("/content/", follow_redirects=True).text
+    assert page.count('class="stage-day') == 7 and page.count("stage-day today") == 1
+    assert 'class="show ' in page
+
+
+def test_history_uses_the_persons_own_clock(demo, client):
+    demo.profile.timezone = "Asia/Karachi"
+    db.session.add(AuditLog(
+        user_id=demo.id, action="created", subject="task: Late one", created_at=datetime(2027, 1, 3, 21, 30)
+    ))
+    db.session.commit()
+    page = client.get("/account/history").text
+    assert "Monday 04 January" in page and "02:30" in page

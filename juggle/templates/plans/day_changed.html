@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}My day changed{% endblock %}
 {% block content %}
-<div class="narrow">{{ ui.back(url_for("plans.today"), "Today") }}<h1>What happened?</h1>
+<div class="narrow">{{ ui.back(url_for("plans.today"), "Today") }}{{ ui.perch("What happened?", "Tell me and I'll sort out the rest.", "oops") }}
 <form method="post" class="card">{{ form.hidden_tag() }}
   <div class="chips js-only">{% for reason, glyph in [("Something came up", "bell"), ("I feel ill", "heart"), ("Work ran late", "clock"), ("I need a rest", "moon")] %}<button type="button" class="chip-button" data-phrase="{{ reason }}" data-for="reason" aria-pressed="false">{{ ui.icon(glyph) }}{{ reason }}</button>{% endfor %}</div>
   {{ ui.field(form.reason) }}

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Week of {{ week_start.strftime("%d %b") }}{% endblock %}
 {% block content %}
-<div class="heading"><h1>Week of {{ week_start.strftime("%d %B") }}</h1>
-<div class="row"><a class="button quiet round" aria-label="Previous week" href="{{ url_for('plans.week', week_start=week_start - timedelta(days=7)) }}">{{ ui.icon("left") }}</a>
+{% set flexible = version.role_summary|sum(attribute="scheduled") if version else 0 %}
+{% call ui.place("Week of " ~ week_start.strftime("%d %B"), (flexible|duration) ~ " of work has a place" if flexible else "Nothing planned here yet", "calendar") %}<a class="button quiet round" aria-label="Previous week" href="{{ url_for('plans.week', week_start=week_start - timedelta(days=7)) }}">{{ ui.icon("left") }}</a>
 <a class="button quiet round" aria-label="Next week" href="{{ url_for('plans.week', week_start=week_start + timedelta(days=7)) }}">{{ ui.icon("right") }}</a>
-{% if version and week_start <= today %}<a class="button quiet" href="{{ url_for('plans.review', week_start=week_start) }}">{{ ui.icon("flag") }}Look back</a>{% endif %}</div></div>
+{% if version and week_start <= today %}<a class="button quiet" href="{{ url_for('plans.review', week_start=week_start) }}">{{ ui.icon("flag") }}Look back</a>{% endif %}{% endcall %}
 
 <div data-region="week">
 {% if version and version.id != latest.id %}<p class="flash info">{{ ui.dollop() }}<span>This is version {{ version.number }}, an older one. <a href="{{ url_for('plans.week', week_start=week_start) }}">Show the latest</a></span></p>{% endif %}
@@ -25,15 +25,15 @@
 </section>
 {% include "plans/_timetable.html" %}
 <div class="split">
-<section class="card"><h2>Time per role</h2>
+<section class="card">{{ ui.lid("Time per role", "clock") }}
   <ul class="bars">{% for row in version.role_summary if row.fixed or row.requested %}
   {% set wanted = [row.fixed + row.requested, 1]|max %}
-  <li style="--role: {{ row.color }}"><strong>{{ row.name }}</strong><span>{{ (row.fixed + row.scheduled)|duration }}{% if row.short %} <b class="error">{{ row.short|duration }} left out</b>{% endif %}</span>
+  <li style="--role: {{ row.color }}"><strong>{% if row.name in role_looks %}{{ ui.pebble(role_looks[row.name][0], row.color, "tiny") }}{% endif %}{{ row.name }}</strong><span>{{ (row.fixed + row.scheduled)|duration }}{% if row.short %} <b class="error">{{ row.short|duration }} left out</b>{% endif %}</span>
   <div class="bar" title="{{ row.fixed|duration }} fixed, {{ row.scheduled|duration }} of {{ row.requested|duration }} flexible"><i style="--share: {{ (row.fixed + row.scheduled) / wanted }}"></i></div></li>{% endfor %}</ul>
 </section>
 <aside>
-  {% if version.warnings %}<section class="card"><h2>Good to know</h2><ul class="rows">{% for warning in version.warnings %}<li>{{ ui.icon("bell") }}<span class="grow">{{ warning }}</span></li>{% endfor %}</ul></section>{% endif %}
-  {% if comments %}<section class="card"><h2>From your coach</h2>{% for comment in comments %}<blockquote>{{ comment.body }}<footer class="muted">{{ comment.author.name }}</footer></blockquote>{% endfor %}</section>{% endif %}
+  {% if version.warnings %}<section class="card coral">{{ ui.lid("Good to know", "bell") }}<ul class="rows">{% for warning in version.warnings %}<li>{{ ui.icon("bell") }}<span class="grow">{{ warning }}</span></li>{% endfor %}</ul></section>{% endif %}
+  {% if comments %}<section class="card pink">{{ ui.lid("From your coach", "chat") }}{% for comment in comments %}<blockquote>{{ comment.body }}<footer class="muted">{{ comment.author.name }}</footer></blockquote>{% endfor %}</section>{% endif %}
   {% if adjustments %}<details class="card"><summary>Changes this week</summary>
   {% for change in adjustments %}<p><strong>Version {{ change.plan_version.number }}:</strong> {{ change.reason }}{% if change.lost_minutes %} ({{ change.lost_minutes|duration }} lost){% endif %}</p>{% endfor %}
   <p class="row">{% for item in plan.versions[-6:] %}<a class="button quiet small" href="{{ url_for('plans.week', week_start=week_start, number=item.number) }}">Version {{ item.number }}</a>{% endfor %}</p></details>{% endif %}

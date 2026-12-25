@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}My days{% endblock %}
 {% block content %}
-<div class="narrow">{{ ui.back(url_for("account.me"), "Me") }}<h1>My days</h1><form method="post" class="card">{{ ui.all_fields(form) }}<button class="go wide">Save</button></form>
+<div class="narrow">{{ ui.back(url_for("account.me"), "Me") }}{{ ui.perch("My days", "When you wake, rest and work best") }}<form method="post" class="card">{{ ui.all_fields(form) }}<button class="go wide">Save</button></form>
 <details class="card"><summary>Delete my account</summary><p>This removes your plans, content and any team you own. It cannot be undone.</p>
 <form method="post" action="{{ url_for('account.delete_account') }}">{{ ui.all_fields(delete_form) }}<button class="danger">Delete everything</button></form></details></div>
 {% endblock %}

@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}What I did{% endblock %}
+{% set looks = {"created": ("plus", "#2fd39a"), "updated": ("pencil", "#4a83ff"), "deleted": ("trash", "#ff6b4f"), "finished": ("check", "#2fd39a"), "planned": ("week", "#9c80ff"), "reviewed": ("flag", "#ffc93c"), "signed up": ("star", "#ffc93c"), "logged in": ("door", "#7a7f92")} %}
 {% block content %}
-{{ ui.back(url_for("account.me"), "Me") }}<h1>What I did</h1>
-{% if page.items %}<ul class="card rows">{% for entry in page.items %}<li><span class="grow"><strong>{{ entry.action|capitalize }}</strong> {{ entry.subject }}</span><small class="muted">{{ entry.created_at|show }} UTC</small></li>{% endfor %}</ul>{% else %}{{ ui.empty("Nothing yet.") }}{% endif %}{{ ui.pager(page, "account.history") }}
+{{ ui.back(url_for("account.me"), "Me") }}
+{{ ui.place("What I did", "Every change, newest first", "board") }}
+{% for entry in page.items %}{% set at = entry.created_at|my_time %}{% if loop.changed(at.date()) %}{% if not loop.first %}</ul>{% endif %}
+<h2 class="aside">{{ at.strftime("%A %d %B") }}</h2><ul class="things">{% endif %}{% set look = looks.get(entry.action, ("list", "#7a7f92")) %}<li style="--role: {{ look[1] }}">{{ ui.pebble(look[0]) }}<span class="grow"><strong>{{ entry.action|capitalize }}</strong> {{ entry.subject }}</span><small class="muted">{{ at.strftime("%H:%M") }}</small></li>{% if loop.last %}</ul>{% endif %}
+{% else %}{{ ui.empty("Nothing yet.") }}{% endfor %}{{ ui.pager(page, "account.history") }}
 {% endblock %}

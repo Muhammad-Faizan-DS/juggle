@@ -1,5 +1,6 @@
 """Filters and shared values available in every template."""
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
+from zoneinfo import ZoneInfo
 
 from flask import g, request
 from sqlalchemy import func, select
@@ -83,6 +84,12 @@ def sleeps(day, today):
     return {0: "Today", 1: "1 sleep"}.get(days, f"{days} sleeps")
 
 
+def my_time(value):
+    """Saved times are in UTC. Show them on the user's own clock."""
+    zone = g.user.profile.timezone if g.user.profile else "UTC"
+    return value.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(zone)).replace(tzinfo=None)
+
+
 def shared_values():
     user = g.get("user")
     unread = 0
@@ -108,6 +115,7 @@ def shared_values():
 def register_template_helpers(app):
     app.add_template_filter(role_icon)
     app.add_template_filter(sleeps)
+    app.add_template_filter(my_time)
     app.jinja_env.globals.update(OPTION_ICONS=OPTION_ICONS, RESOURCE_ICONS=RESOURCE_ICONS)
     app.add_template_filter(column_icon)
     app.add_template_filter(show_value, "show")

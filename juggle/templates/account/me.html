@@ -1,20 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Me{% endblock %}
 {% block content %}
-<div class="heading"><h1>{{ current_user.name }}</h1></div>
+{% call ui.place(current_user.name, "Dollop's best trick: " ~ score.trick, "trophy", "cheer") %}<dl class="medals"><div class="coral"><dt>In a row</dt><dd>{{ ui.icon("flame") }}{{ score.streak }}</dd></div><div class="sunny"><dt>Stars</dt><dd>{{ ui.icon("star") }}{{ score.stars }}</dd></div></dl>{% endcall %}
 <div class="tiles">
 {% for endpoint, label, glyph, color in [("account.notifications", "Messages", "bell", "#d0386a"), ("account.settings", "My days", "sun", "#b8730a"), ("teams.index", "Teams", "people", "#2f6fd6"), ("account.history", "What I did", "list", "#3a9159"), ("account.export", "Take my data", "download", "#0f8499")] %}
-<a class="tile" href="{{ url_for(endpoint) }}">{{ ui.pebble(glyph, color) }}<strong>{{ label }}</strong>{% if endpoint == "account.notifications" and unread_count %}<b class="badge">{{ unread_count }}</b>{% endif %}</a>
+<a class="tile" style="--role: {{ color }}" href="{{ url_for(endpoint) }}">{{ ui.pebble(glyph, color) }}<strong>{{ label }}</strong>{% if endpoint == "account.notifications" and unread_count %}<b class="badge">{{ unread_count }}</b>{% endif %}</a>
 {% endfor %}</div>
-<section class="card tricks"><div class="between row"><h2>Dollop's tricks</h2><p class="muted">{% if score.goal %}{{ score.goal - score.stars }} stars to the next one{% else %}You know them all{% endif %}</p></div>
+<section class="card tricks sunny">{{ ui.lid("Dollop's tricks", "star", (score.goal - score.stars) ~ " stars to go" if score.goal else "You know them all") }}
 <div class="tube"><i style="--level: {{ score.share|round(3) }}"></i></div>
 <ul>{% for needed, name in tricks %}{% set known = loop.index <= score.level %}
 <li class="{{ 'known' if known else 'locked' }}{{ ' is-now' if loop.index == score.level }}"><div class="booth" aria-hidden="true"><div class="scene trick-{{ loop.index }}"><div class="orbit">{% for color in ("#ffc93c", "#4a83ff", "#2fd39a", "#ff62a5") %}<i style="--role: {{ color }}; --i: {{ loop.index0 }}; --n: 4"></i>{% endfor %}</div>{{ ui.dollop() }}</div></div>
 <strong>{{ name }}</strong><small>{% if known %}Learned{% else %}{{ needed }} stars{% endif %}</small></li>{% endfor %}</ul></section>
-<section class="card"><h2>This week</h2>{{ ui.week_balls(week, today) }}<p class="muted">Finish one thing a day to keep your streak. It's {{ score.streak }} now.</p></section>
-<form method="post" action="{{ url_for('account.theme') }}" class="card"><h2>Theme</h2>{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
+<div class="split even"><div><section class="card mint">{{ ui.lid("This week", "flame") }}{{ ui.week_balls(week, today) }}<p class="muted">Finish one thing a day to keep your streak. It's {{ score.streak }} now.</p></section>
+{{ ui.post_button(url_for("auth.logout"), "Log out", "quiet", glyph="door") }}</div>
+<section class="card lilac looks">{{ ui.lid("Look and sound", "sliders") }}
+<form method="post" action="{{ url_for('account.theme') }}"><h3>Theme</h3>{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
 <div class="chips">{% for value, label, glyph in [("light", "Light", "sun"), ("dark", "Dark", "moon"), ("auto", "Same as my device", "sliders")] %}<button name="theme" value="{{ value }}" class="chip-button" aria-pressed="{{ 'true' if theme == value else 'false' }}">{{ ui.icon(glyph) }}{{ label }}</button>{% endfor %}</div></form>
-<section class="card js-only"><h2>Animation</h2><div class="chips">{% for value, label, glyph in [("on", "On", "play"), ("off", "Off", "pause"), ("auto", "Same as my device", "sliders")] %}<button type="button" data-motion="{{ value }}" class="chip-button" aria-pressed="false">{{ ui.icon(glyph) }}{{ label }}</button>{% endfor %}</div></section>
-<section class="card js-only"><h2>Sound</h2><div class="chips">{% for value, label, glyph in [("on", "On", "play"), ("off", "Off", "pause")] %}<button type="button" data-sound="{{ value }}" class="chip-button" aria-pressed="false">{{ ui.icon(glyph) }}{{ label }}</button>{% endfor %}</div></section>
-{{ ui.post_button(url_for("auth.logout"), "Log out", "quiet", glyph="door") }}
+<div class="js-only"><h3>Animation</h3><div class="chips">{% for value, label, glyph in [("on", "On", "play"), ("off", "Off", "pause"), ("auto", "Same as my device", "sliders")] %}<button type="button" data-motion="{{ value }}" class="chip-button" aria-pressed="false">{{ ui.icon(glyph) }}{{ label }}</button>{% endfor %}</div></div>
+<div class="js-only"><h3>Sound</h3><div class="chips">{% for value, label, glyph in [("on", "On", "play"), ("off", "Off", "pause")] %}<button type="button" data-sound="{{ value }}" class="chip-button" aria-pressed="false">{{ ui.icon(glyph) }}{{ label }}</button>{% endfor %}</div></div></section></div>
 {% endblock %}

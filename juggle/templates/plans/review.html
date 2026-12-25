@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Look back{% endblock %}
 {% block content %}
-<div class="narrow">{{ ui.back(url_for("plans.week", week_start=week_start), "Week") }}<h1>How was your week?</h1>
+<div class="narrow">{{ ui.back(url_for("plans.week", week_start=week_start), "Week") }}{{ ui.perch("How was your week?", "", "cheer") }}
 <section class="card">
 {% if completion %}<ul class="bars">{% for row in completion %}
-<li style="--role: {{ row.role.color }}"><strong>{{ row.role.name.split(" / ")[0] }}</strong><span>{{ row.done|duration }} of {{ row.planned|duration }}</span><div class="bar"><i style="--share: {{ (row.done / ([row.planned, 1]|max))|round(3) }}"></i></div></li>{% endfor %}</ul>
+<li style="--role: {{ row.role.color }}"><strong>{{ ui.pebble(row.role|role_icon, row.role.color, "tiny") }}{{ row.role.name.split(" / ")[0] }}</strong><span>{{ row.done|duration }} of {{ row.planned|duration }}</span><div class="bar"><i style="--share: {{ (row.done / ([row.planned, 1]|max))|round(3) }}"></i></div></li>{% endfor %}</ul>
 {% else %}<p>No flexible work was planned.</p>{% endif %}</section>
 <form method="post" class="card">
   {{ form.hidden_tag() }}

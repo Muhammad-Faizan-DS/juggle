@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Create a role{% endblock %}
 {% block content %}
-<div class="narrow">{{ ui.back(url_for("onboarding.choose_roles"), "Roles") }}<h1>Add your own role</h1>
-<p class="muted">Parent, athlete, carer, band member. Anything goes.</p>
+<div class="narrow">{{ ui.back(url_for("onboarding.choose_roles"), "Roles") }}{{ ui.perch("Add your own role", "Parent, athlete, carer, band member. Anything goes.", "wave", "star") }}
 <form method="post" class="card">{{ ui.all_fields(form) }}<button class="go wide">Add role</button></form></div>
 {% endblock %}

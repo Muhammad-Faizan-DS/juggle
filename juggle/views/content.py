@@ -40,10 +40,13 @@ def week(week_start):
         .order_by(ContentIdea.id)
     ).all()
     by_account = {account.id: [] for account in accounts}
+    by_day = {week_start + timedelta(days=i): [] for i in range(7)}
     for post in posts:
         by_account[post.account_id].append(post)
+        by_day[post.scheduled_at.date()].append(post)
     return render_template(
         "content/week.html", week_start=week_start, accounts=accounts, by_account=by_account,
+        by_day=by_day, today=local_now(g.user).date(),
         ideas=ideas, open_slots=content_service.open_slots(g.user, week_start), timedelta=timedelta,
     )
 

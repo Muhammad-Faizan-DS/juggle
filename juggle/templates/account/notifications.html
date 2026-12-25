@@ -2,7 +2,7 @@
 {% block title %}Messages{% endblock %}
 {% block content %}
 {{ ui.back(url_for("account.me"), "Me") }}
-<div class="heading"><h1>Messages</h1>{% if unread_count %}{{ ui.post_button(url_for("account.read_notifications"), "All read", "quiet", glyph="check") }}{% endif %}</div>
-{% if page.items %}<ul class="card rows">{% for note in page.items %}<li{% if not note.is_read %} class="fresh"{% endif %}><span class="grow">{{ note.message }}<small class="muted">{{ note.created_at|show }} UTC</small></span>{{ ui.post_button(url_for("account.delete_notification", notification_id=note.id), "", "quiet round", glyph="trash", name="Delete this message") }}</li>{% endfor %}</ul>
+{% call ui.place("Messages", unread_count ~ " new" if unread_count else "You're all caught up", "mailbox") %}{% if unread_count %}{{ ui.post_button(url_for("account.read_notifications"), "All read", "quiet", glyph="check") }}{% endif %}{% endcall %}
+{% if page.items %}<ul class="things">{% for note in page.items %}<li style="--role: {{ '#7a7f92' if note.is_read else '#ff62a5' }}"{% if not note.is_read %} class="fresh"{% endif %}>{{ ui.pebble("bell") }}<span class="grow">{{ note.message }}<small class="muted">{{ note.created_at|my_time|show }}</small></span>{{ ui.post_button(url_for("account.delete_notification", notification_id=note.id), "", "quiet round", glyph="trash", name="Delete this message") }}</li>{% endfor %}</ul>
 {% else %}{{ ui.empty("All quiet here.", mood="sleep") }}{% endif %}{{ ui.pager(page, "account.notifications") }}
 {% endblock %}

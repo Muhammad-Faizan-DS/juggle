@@ -8,8 +8,8 @@ from sqlalchemy.orm import joinedload
 
 from ..extensions import db
 from ..forms import resource_form
-from ..resources import get_resource
-from ..services import autopilot
+from ..resources import count_records, get_resource
+from ..services import autopilot, plan_service
 from ..services.activity import record
 from ..services.clock import local_now
 from .helpers import login_required, safe_next
@@ -100,7 +100,9 @@ def item_name(item):
 @login_required
 def hub():
     """Every shelf of the person's own things on one page."""
-    return render_template("manage/hub.html")
+    return render_template(
+        "manage/hub.html", roles=plan_service.active_roles(g.user), counts=count_records(g.user)
+    )
 
 
 @bp.get("/<slug>")

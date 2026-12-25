@@ -2,10 +2,10 @@
 {% block title %}Teams{% endblock %}
 {% block content %}
 {{ ui.back(url_for("account.me"), "Me") }}
-<div class="heading"><h1>Teams</h1><a class="button quiet" href="{{ url_for('teams.create') }}">{{ ui.icon("plus") }}New team</a></div>
+{% call ui.place("Teams", "Coaches can cheer you on here", "tent") %}<a class="button quiet" href="{{ url_for('teams.create') }}">{{ ui.icon("plus") }}New team</a>{% endcall %}
 {% for invite in invites %}<section class="card hint big">{{ ui.dollop("wave") }}<div class="grow"><h2>{{ invite.organization.name }} invited you</h2>
 <p>If you accept, its owner and coaches can see your weekly timetable and hours. Your Personal blocks show only as "Private".</p>
 <div class="row">{{ ui.post_button(url_for("teams.answer_invite", member_id=invite.id, answer="accept"), "Join", "go") }}{{ ui.post_button(url_for("teams.answer_invite", member_id=invite.id, answer="decline"), "No thanks", "quiet") }}</div></div></section>{% endfor %}
-{% if active %}<div class="tiles">{% for membership in active %}<a class="tile" href="{{ url_for('teams.detail', organization_id=membership.organization_id) }}">{{ ui.pebble("people", "#2f6fd6") }}<strong>{{ membership.organization.name }}</strong><small>{{ membership.role.name }}</small></a>{% endfor %}</div>
+{% if active %}<div class="tiles">{% for membership in active %}<a class="tile" style="--role: #2f6fd6" href="{{ url_for('teams.detail', organization_id=membership.organization_id) }}">{{ ui.pebble("people", "#2f6fd6") }}<strong>{{ membership.organization.name }}</strong><small>{{ membership.role.name }}</small></a>{% endfor %}</div>
 {% elif not invites %}{{ ui.empty("Coaches and managers can follow their people's plans here.", url_for("teams.create"), "Make a team") }}{% endif %}
 {% endblock %}

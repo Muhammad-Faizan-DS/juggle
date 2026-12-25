@@ -175,12 +175,12 @@ document.addEventListener("keydown", (event) => {
 });
 
 function cheer() {
-  if (!isCalm()) $("[data-scene] .dollop")?.animate([{ translate: "0" }, { translate: "0 -26px" }, { translate: "0" }], { duration: 420, iterations: 2, easing: "ease-out" });
+  if (!isCalm()) $("[data-scene] .dollop, [data-cast] .dollop")?.animate([{ translate: "0" }, { translate: "0 -26px" }, { translate: "0" }], { duration: 420, iterations: 2, easing: "ease-out" });
 }
 
 // A finished block becomes a ball that flies to the day's trail.
 function throwBall(from, color) {
-  const jar = $("[data-jar]");
+  const jar = $("[data-jar]") || $(".score .stars");
   if (!jar || isCalm()) return null;
   const a = from.getBoundingClientRect(), b = jar.getBoundingClientRect();
   const dot = document.createElement("i");
@@ -312,7 +312,7 @@ document.addEventListener("click", async (event) => {
     await Notification.requestPermission();
     startClock();
   }
-  if (event.target.closest("[data-scene]")) { cheer(); play([12, 7], 0.06, 0.06); }
+  if (event.target.closest("[data-scene], [data-cast]")) { cheer(); play([12, 7], 0.06, 0.06); }
 
   // Steppers: big minus and plus instead of typing
   const nudge = event.target.closest("[data-nudge]");
@@ -368,7 +368,7 @@ function showWorld(roles) { // [[color, icon], ...], the last one is the role in
 
 // Dollop looks at the pointer.
 document.addEventListener("pointermove", (event) => {
-  const eyes = $("[data-scene] .eyes");
+  const eyes = $("[data-scene] .eyes, [data-cast] .eyes");
   if (!eyes || isCalm()) return;
   const box = eyes.getBoundingClientRect();
   const x = event.clientX - box.left - box.width / 2, y = event.clientY - box.top;

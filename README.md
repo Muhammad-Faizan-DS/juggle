@@ -115,6 +115,8 @@ work also takes its stars back. Dollop learns a new way to juggle at 30, 100, 25
 - The day is a trail of stops, and Dollop stands at the current one.
 - The row of slots above Dollop is today's work. Each finished piece lands in the next slot.
 - Enter presses the main button on Now, so a day can be followed with one key.
+- Every page opens with a small scene (`ui.place` in `macros.html`) whose props come from
+  `props.svg`. Posts are shown by day, and My setup shows how many records each list has.
 - **Me > Sound** turns the short sounds off. `app.js` makes the notes, so there are no sound files.
 - **Me > Animation** turns animation on or off. By default it follows the device's
   reduced-motion setting.

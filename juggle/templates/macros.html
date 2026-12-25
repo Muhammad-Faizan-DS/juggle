@@ -46,6 +46,26 @@
 </div>
 {% endmacro %}
 
+{# The top of every other page: Dollop beside something that belongs there, saying the title.
+   Call it with the buttons inside. #}
+{% macro place(title, say="", prop="board", mood="happy", hat="", role=none) %}
+<header class="place"{% if role %} style="--tone: {{ role.color }}"{% endif %}>
+  <div class="backdrop" aria-hidden="true"><i class="sun"></i>{% for spot in ("", " two") %}<svg class="cloud{{ spot }}" viewBox="0 0 120 56"><path d="M22 52a18 18 0 0 1 1-36 26 26 0 0 1 48-6 20 20 0 0 1 27 14 14 14 0 0 1 0 28z"/></svg>{% endfor %}
+    <svg class="land" viewBox="0 0 1200 220" preserveAspectRatio="none"><path class="far" d="M-9 120C120 40 260 20 420 80s260 60 420 0 280-50 380 10v140H-9z"/><path class="near" d="M-9 170c180-60 380-50 560-10s420 40 670-30v110H-9z"/></svg></div>
+  <div class="cast" aria-hidden="true" data-cast>{{ dollop(mood, hat) }}<svg class="prop"><use href="{{ url_for('static', filename='props.svg') }}#{{ prop }}"/></svg></div>
+  <div class="bubble"><h1>{{ title }}</h1>{% if say %}<p>{{ say }}</p>{% endif %}</div>
+  {% if caller %}<div class="row acts">{{ caller() }}</div>{% endif %}
+</header>
+{% endmacro %}
+
+{# The title of a narrow page. Dollop looks over the edge of the card below it. #}
+{% macro perch(title, say="", mood="happy", hat="") %}
+<div class="perch"><div><h1>{{ title }}</h1>{% if say %}<p class="muted">{{ say }}</p>{% endif %}</div>{{ dollop(mood, hat) }}</div>
+{% endmacro %}
+
+{# A coloured lid on a card. #}
+{% macro lid(title, glyph, note="") %}<h2 class="lid"><span>{{ icon(glyph) }}</span>{{ title }}{% if note %}<small>{{ note }}</small>{% endif %}</h2>{% endmacro %}
+
 {# Monday to Sunday as balls. A filled one is a day with finished work. #}
 {% macro week_balls(week, today) %}
 <ol class="week-balls">{% for day, worked in week %}<li class="{{ 'caught' if worked }}{{ ' is-today' if day == today }}"><i>{% if worked %}{{ icon("check") }}{% endif %}</i>{{ day.strftime("%a") }}<span class="hidden">{{ ": done" if worked }}</span></li>{% endfor %}</ol>
