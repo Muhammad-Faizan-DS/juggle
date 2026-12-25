@@ -172,3 +172,44 @@ def test_yesterdays_post_moves_to_tomorrow(client, demo, set_clock):
     client.post(f"/posts/{post.id}/tomorrow", data={"next": WEEK})
     db.session.expire_all()
     assert post.scheduled_at.date() == (datetime(2027, 1, 5) + timedelta(days=4)).date()
+
+def test_the_first_idea_gets_a_day_when_this_week_is_over(client, demo, set_clock):
+    topic = db.session.scalar(select(m.ContentPillar))
+    for record in [*posts(), *ideas()]:
+        db.session.delete(record)
+    db.session.commit()
+    set_clock(datetime(2027, 1, 10, 23, 30))  # Sunday night: no posting time is left
+    page = client.get(WEEK).text
+    assert "next week" in page and "Your posts are sorted" not in page
+    data = {"pillar_id": topic.id, "week": "2027-01-04", "next": WEEK}
+    client.post("/content/ideas", data={"title": "First", **data})
+    planned = posts()
+    assert planned and all(post.scheduled_at >= datetime(2027, 1, 11) for post in planned)
+    client.post("/content/ideas", data={"title": "Second", **data})
+    assert len(posts()) == len(planned)  # something is coming, so this one waits in the jar
+
+
+def test_an_idea_fills_the_week_on_screen(client, demo):
+    topic = db.session.scalar(select(m.ContentPillar))
+    for idea in ideas():
+        idea.is_used = True
+    db.session.commit()
+    before = len(posts())
+    page = client.get("/content/2027-01-11").text
+    assert 'class="spot"' in page and "out this week" not in page
+    data = {"title": "For next week", "pillar_id": topic.id}
+    client.post("/content/ideas", data={**data, "week": "9999-12-27"})
+    client.post("/content/ideas", data={**data, "week": "nonsense"})
+    assert len(posts()) == before
+    client.post("/content/ideas", data={**data, "week": "2027-01-11"})
+    assert len(posts()) > before and posts()[-1].scheduled_at >= datetime(2027, 1, 11)
+
+
+def test_waiting_ideas_can_fill_next_week(client, demo, set_clock):
+    for post in posts():
+        db.session.delete(post)
+    db.session.commit()
+    set_clock(datetime(2027, 1, 10, 23, 30))
+    assert "/content/2027-01-11/fill" in client.get(WEEK).text
+    client.post("/content/2027-01-11/fill")
+    assert posts()

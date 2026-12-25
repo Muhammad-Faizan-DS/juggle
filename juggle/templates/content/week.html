@@ -3,7 +3,7 @@
 {% macro state(post) %}{% if post.status == "published" %}{{ ui.icon("check") }}Out{% elif post.scheduled_at <= now %}{{ ui.icon("horn") }}Post it{% elif post.status == "scheduled" %}{{ ui.icon("clock") }}Ready{% elif post.caption %}{{ ui.icon("pencil") }}Check it{% else %}{{ ui.icon("pencil") }}Write it{% endif %}{% endmacro %}
 {% block content %}
 <div data-region="posts">
-{% call ui.place("Posts, " ~ week_start.strftime("%d %B"), out ~ " of " ~ planned ~ " out this week" if planned else "No posts yet this week", "megaphone", hat="camera") %}<a class="button quiet round" aria-label="Previous week" href="{{ url_for('content.week', week_start=week_start - timedelta(days=7)) }}">{{ ui.icon("left") }}</a>
+{% call ui.place("Posts, " ~ week_start.strftime("%d %B"), (out ~ " of " ~ planned ~ " out" if planned else "No posts yet") ~ (" this week" if today in by_day else ""), "megaphone", hat="camera") %}<a class="button quiet round" aria-label="Previous week" href="{{ url_for('content.week', week_start=week_start - timedelta(days=7)) }}">{{ ui.icon("left") }}</a>
 <a class="button quiet round" aria-label="Next week" href="{{ url_for('content.week', week_start=week_start + timedelta(days=7)) }}">{{ ui.icon("right") }}</a>{% endcall %}
 {% include "content/_move.html" %}
 {% set tones = ["pink", "sky", "mint", "lilac", "coral"] %}{% set looks = {} %}{% for account in accounts %}{% set _ = looks.update({account.id: tones[loop.index0 % 5]}) %}{% endfor %}
@@ -12,7 +12,7 @@
   {% for when, account in spots_by_day[day] %}<a class="spot" href="#ideas"><small>{{ when.strftime("%H:%M") }} {{ account.platform.name }}</small>{{ ui.icon("plus") }}Idea</a>{% endfor %}</div>{% endfor %}</section>
 <div class="desk{{ ' one' if not topics }}">
 {% if topics %}<section class="card sunny" id="ideas">{{ ui.lid("Idea jar", "bulb", ideas|length ~ " waiting" if ideas else "") }}
-<form method="post" class="quick" data-live="yes" action="{{ url_for('content.add_idea') }}">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
+<form method="post" class="quick" data-live="yes" action="{{ url_for('content.add_idea') }}">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="week" value="{{ week_start }}">
   <div class="row"><input name="title" maxlength="160" required aria-label="Your idea" placeholder="Got an idea?"><button class="go">{{ ui.icon("plus") }}Drop it in</button></div>
   {% if topics|length == 1 %}<input type="hidden" name="pillar_id" value="{{ topics[0].id }}">{% else %}<label class="muted">About <select name="pillar_id">{% for topic in topics %}<option value="{{ topic.id }}">{{ topic.name }}</option>{% endfor %}</select></label>{% endif %}</form>
 {% if ideas %}<div class="ideas">{% for idea in ideas[:8] %}<button type="button" popovertarget="idea-{{ idea.id }}">{{ idea.title }}</button>
@@ -20,13 +20,13 @@
   <div class="row center"><a class="button quiet" href="{{ url_for('manage.edit', slug='ideas', record_id=idea.id, next=request.path) }}">Change it</a>{{ ui.post_button(url_for("content.plan_idea", idea_id=idea.id), "Give it a day", "go", next=request.path, live="yes", glyph="week") }}</div></div>{% endfor %}
   {% if ideas|length > 8 %}<a class="muted" href="{{ url_for('manage.index', slug='ideas') }}">and {{ ideas|length - 8 }} more</a>{% endif %}</div>{% endif %}
 {% if sparks %}<h3>Stuck? Tap one to keep it</h3>
-<div class="sparks">{% for topic, title in sparks %}<form method="post" class="inline" data-live="yes" action="{{ url_for('content.add_idea') }}">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="pillar_id" value="{{ topic.id }}"><button name="title" value="{{ title }}">{{ ui.icon("plus") }}<span>{{ title }}</span></button></form>{% endfor %}</div>
+<div class="sparks">{% for topic, title in sparks %}<form method="post" class="inline" data-live="yes" action="{{ url_for('content.add_idea') }}">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="week" value="{{ week_start }}"><input type="hidden" name="pillar_id" value="{{ topic.id }}"><button name="title" value="{{ title }}">{{ ui.icon("plus") }}<span>{{ title }}</span></button></form>{% endfor %}</div>
 <a class="button quiet small" href="{{ url_for('content.week', week_start=week_start, more=page + 1) }}#ideas">{{ ui.icon("shuffle") }}Other ideas</a>{% endif %}</section>{% endif %}
 <div><section class="card mint">{{ ui.lid("What works", "chart") }}
 {% if ranked %}{% if averages|length > 1 %}<p><strong>{{ averages[0][0] }}</strong> gets you the most views: about {{ "{:,}".format(averages[0][1]) }} a post.</p>{% endif %}
 <ol class="bars">{% for metric in ranked %}<li><a href="{{ url_for('content.write', post_id=metric.post_id) }}">{{ metric.post.content_item.title }}</a><small>{{ metric.post.account.platform.name }}</small><i style="--share: {{ (metric.views / ([ranked[0].views, 1]|max))|round(3) }}"></i><b>{{ "{:,}".format(metric.views) }}</b></li>{% endfor %}</ol>
 <p class="muted">Views of each post. Tap one to see the rest.</p>
-{% set best = ranked[0].post.content_item %}{% if ranked[0].views and best.idea %}<form method="post" class="inline" data-live="yes" action="{{ url_for('content.add_idea') }}">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="pillar_id" value="{{ best.idea.pillar_id }}"><button name="title" value="{{ best.title[:150] }}, part 2">{{ ui.icon("loop") }}Make a part 2 of the best one</button></form>{% endif %}
+{% set best = ranked[0].post.content_item %}{% if ranked[0].views and best.idea %}<form method="post" class="inline" data-live="yes" action="{{ url_for('content.add_idea') }}">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}"><input type="hidden" name="week" value="{{ week_start }}"><input type="hidden" name="pillar_id" value="{{ best.idea.pillar_id }}"><button name="title" value="{{ best.title[:150] }}, part 2">{{ ui.icon("loop") }}Make a part 2 of the best one</button></form>{% endif %}
 {% else %}<p>A day after a post goes out I'll ask how it did. Then your best posts show up here.</p>{% endif %}</section>
 <section class="card sky">{{ ui.lid("Where you post", "horn") }}
 <ul class="places">{% for account in accounts %}<li class="{{ looks[account.id] }}"><i></i><div class="grow"><a href="{{ url_for('manage.edit', slug='accounts', record_id=account.id, next=request.path) }}"><strong>{{ account.platform.name }}</strong> {{ account.handle }}</a><small class="muted">Works best: {{ account.platform.best_format|lower }}</small></div>

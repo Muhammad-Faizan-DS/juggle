@@ -112,7 +112,7 @@ def posting_times(account_id):
 @bp.post("/ideas")
 @login_required
 def add_idea():
-    """Save an idea in one tap. If a posting time is empty it goes straight into it."""
+    """Save an idea in one tap. If a posting time is empty, ideas go straight into it."""
     form = IdeaForm()
     form.pillar_id.choices = [
         (topic.id, topic.name) for topic in db.session.scalars(RESOURCES["pillars"].query(g.user))
@@ -122,8 +122,7 @@ def add_idea():
         db.session.add(idea)
         record(g.user, "created", f"idea: {idea.title}")
         db.session.commit()
-        created, _empty = content_service.fill_week(g.user, monday_of(local_now(g.user).date()))
-        if created:
+        if content_service.place_idea(g.user, idea, form.week.data):
             replan("New posts")
         flash(where_it_went(idea), "success")
     else:

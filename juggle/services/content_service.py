@@ -24,6 +24,7 @@ SOON = timedelta(days=1)
 RESULTS_AFTER = timedelta(days=1)  # give a post a day before asking how it did
 LOOK_BACK = timedelta(days=7)
 LOOK_AHEAD = timedelta(days=14)
+FURTHEST = timedelta(days=90)
 SPARKS_SHOWN = 4
 SPARKS = (
     "{}: 3 mistakes to skip", "{}: what nobody tells you", "{}: how I started",
@@ -116,6 +117,30 @@ def fill_week(user, week_start):
             created += len(spots)
     db.session.commit()
     return created, empty
+
+
+def place_idea(user, idea, week=None):
+    """Find a new idea a day: this week, the week on screen, or the next free day if nothing is coming.
+
+    True if any post was added. Otherwise the idea waits in the jar.
+    """
+    now = local_now(user)
+    this_week = monday_of(now.date())
+    weeks = [this_week]
+    if week and this_week < week <= this_week + FURTHEST:
+        weeks.append(monday_of(week))
+    created = sum(fill_week(user, monday)[0] for monday in weeks)
+    if not idea.is_used and not has_upcoming(user, now):
+        return plan_idea(user, idea) or created > 0
+    return created > 0
+
+
+def has_upcoming(user, now):
+    return db.session.scalar(
+        select(PlatformPost.id).join(PlatformAccount).join(UserRolePack)
+        .where(UserRolePack.user_id == user.id, UserRolePack.is_active, PlatformPost.scheduled_at > now)
+        .limit(1)
+    ) is not None
 
 
 def plan_idea(user, idea):
@@ -245,6 +270,7 @@ class Move:
     text: str = ""
     post: object = None
     account: object = None
+    week: object = None  # the week to fill, if it is not the one on screen
 
 
 def next_move(user, now, accounts, topics, ideas, spots):
@@ -284,10 +310,14 @@ def next_move(user, now, accounts, topics, ideas, spots):
         verb = "Check" if post.caption else "Write"
         return Move("write", f"{verb} “{post.content_item}”",
                     f"It goes out {say_when(post.scheduled_at, now)} on {post.account.platform}.", post)
+    week = None
+    if not spots and not has_upcoming(user, now):  # this week is over, so look at the next one
+        week = monday_of(now.date()) + timedelta(days=7)
+        spots = open_slots(user, week)
     if spots:
-        count = f"{len(spots)} empty {'spot' if len(spots) == 1 else 'spots'}"
+        count = f"{len(spots)} empty {'spot' if len(spots) == 1 else 'spots'}{' next week' if week else ''}"
         if ideas:
-            return Move("fill", count, "You have ideas waiting. Shall I match them up?")
+            return Move("fill", count, "You have ideas waiting. Shall I match them up?", week=week)
         return Move("ideas", count, "Pick an idea below or type your own. I'll find it a day.")
     ready = [post for post in posts if post.status == "scheduled"]
     text = "Drop in an idea whenever one comes."

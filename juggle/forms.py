@@ -185,6 +185,7 @@ class InviteForm(Form):
 class IdeaForm(Form):
     title = StringField("Idea", filters=[strip], validators=[DataRequired(), Length(max=160)])
     pillar_id = SelectField("Topic", coerce=int)
+    week = DateField("Week on screen", validators=[Optional()])
 
 
 class PostingTimesForm(Form):

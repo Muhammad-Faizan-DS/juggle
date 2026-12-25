@@ -11,5 +11,5 @@
   {% for count in (1, 2, 3, 5, 7) %}<button name="posts" value="{{ count }}"{% if count == 3 %} class="go"{% endif %}>{{ "Every day" if count == 7 else count }}</button>{% endfor %}</form>
 {% elif move.kind == "write" %}<a class="button go" href="{{ url_for('content.write', post_id=post.id) }}">{{ ui.icon("pencil") }}{{ "Read it once more" if post.caption else "Start writing" }}</a>
 {% elif move.kind == "results" %}{% include "content/_results.html" %}
-{% elif move.kind == "fill" %}{{ ui.post_button(url_for("content.fill", week_start=week_start), "Fill them for me", "go", live="yes") }}
+{% elif move.kind == "fill" %}{{ ui.post_button(url_for("content.fill", week_start=move.week or week_start), "Fill them for me", "go", live="yes") }}
 {% elif move.kind == "ideas" %}<a class="button go" href="#ideas">{{ ui.icon("bulb") }}Show me ideas</a>{% endif %}</div></section>
