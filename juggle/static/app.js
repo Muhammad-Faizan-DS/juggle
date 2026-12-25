@@ -564,13 +564,21 @@ function prepare() {
   countRoles();
 }
 
+const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const timezone = $("select[data-timezone]");
-if (timezone && timezone.value === "UTC") {
-  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  if ([...timezone.options].some((option) => option.value === local)) {
-    timezone.value = local;
-    timezone.dataset.known = "";
-  }
+if (timezone && [...timezone.options].some((option) => option.value === local)) {
+  if (timezone.value === "UTC") timezone.value = local;
+  if (timezone.value === local) timezone.dataset.known = "";
+}
+$$("[data-device-zone]").forEach((field) => { field.value = local; });
+const askZone = $("[data-ask-zone]"); // only there while the clock is still on UTC
+if (askZone) {
+  $("[data-zone-name]", askZone).textContent = local.split("/").pop().replaceAll("_", " ");
+  askZone.hidden = !new Date().getTimezoneOffset() || Boolean(localStorage.getItem("keep-utc"));
+  $("[data-keep-zone]", askZone).addEventListener("click", () => {
+    localStorage.setItem("keep-utc", "1");
+    askZone.hidden = true;
+  });
 }
 
 // Following the device: the first tap should always change something.

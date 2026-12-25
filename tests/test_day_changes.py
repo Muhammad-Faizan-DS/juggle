@@ -9,7 +9,7 @@ from sqlalchemy import select
 from juggle import models as m
 from juggle.extensions import db
 from juggle.services import plan_service
-from juggle.services.clock import monday_of
+from juggle.services.clock import format_minute, monday_of
 from juggle.services.guide_service import next_step
 
 NOW = datetime(2027, 1, 4, 12, 0)
@@ -325,3 +325,10 @@ def test_done_in_many_tabs_counts_once(app, demo, login, set_clock):
     with ThreadPoolExecutor(len(tabs)) as pool:
         assert list(pool.map(press, tabs)) == [302] * len(tabs)
     assert len(db.session.scalars(select(m.TimeEntry.id)).all()) == 1
+
+
+def test_running_work_goes_on_until_busy_time_begins(demo, client, set_clock):
+    block = start_work(client, demo, set_clock)
+    middle = block.start_minute + 10
+    be_busy(client, format_minute(middle), format_minute(middle + 30))
+    assert running(demo).end_minute == middle and not overlaps(demo)

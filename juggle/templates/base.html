@@ -44,6 +44,9 @@
 <main id="main" class="{{ tone }}">
   <div class="flash ask" data-ask-motion hidden>{{ ui.dollop("wave") }}<span>Your device has animations off, so I'm standing still. Can I move?</span>
   <span class="row"><button type="button" class="go" data-motion="on">Yes, move</button><button type="button" data-motion="off">Stay still</button></span></div>
+  {% if current_user and current_user.profile and current_user.profile.timezone == "UTC" %}
+  <form method="post" action="{{ url_for('account.use_device_timezone') }}" class="flash ask" data-ask-zone hidden>{{ ui.csrf() }}<input type="hidden" name="timezone" data-device-zone>{{ ui.dollop("oops") }}<span>My clock is on UTC, but your device is on <b data-zone-name></b> time. Shall I use that?</span>
+  <span class="row"><button class="go">Yes, use it</button><button type="button" data-keep-zone>Keep UTC</button></span></form>{% endif %}
   <div class="flashes" data-region="flashes">
   {% for category, message in get_flashed_messages(with_categories=true) %}
   <p class="flash {{ category }}" role="status"{% if category == "party" %} data-party{% endif %}>{{ ui.dollop("oops" if category == "error" else "cheer") }}<span>{{ message }}</span></p>

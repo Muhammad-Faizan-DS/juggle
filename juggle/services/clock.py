@@ -1,8 +1,14 @@
 """Dates and times in the user's own timezone."""
 from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from functools import cache
+from zoneinfo import ZoneInfo, available_timezones
 
 WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+@cache
+def timezones():
+    return available_timezones()
 
 
 def current_time(zone):

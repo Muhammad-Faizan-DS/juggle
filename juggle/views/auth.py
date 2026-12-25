@@ -7,6 +7,7 @@ from ..extensions import db
 from ..forms import LoginForm, SignupForm
 from ..models import Profile, User
 from ..services.activity import record, take_turn
+from ..services.clock import timezones
 from .helpers import safe_next
 
 bp = Blueprint("auth", __name__)
@@ -45,7 +46,9 @@ def signup():
             db.session.rollback()
             form.email.errors = ["An account with this email already exists."]
         else:
-            db.session.add(Profile(user_id=user.id))
+            zone = request.form.get("timezone")  # the browser fills this in
+            profile = Profile(user_id=user.id, timezone=zone if zone in timezones() else "UTC")
+            db.session.add(profile)
             record(user, "signed up", user.name)
             db.session.commit()
             picked = session.get("picked", [])

@@ -111,7 +111,11 @@ def change_day(user, now, reason, start=None, end=None):
         for block in blocks_today(user, now):
             begun = block.started_at or block.start_minute < to_minutes(now)
             overlaps = block.start_minute < end and start < block.end_minute
-            if block.kind == "work" and block.status == "planned" and begun and overlaps:
+            if block.kind != "work" or block.status != "planned" or not (begun and overlaps):
+                continue
+            if block.started_at and start > max(to_minutes(now), block.start_minute):
+                block.end_minute = start  # keep going until the busy time begins
+            else:
                 block.status, block.started_at = "missed", None
         db.session.flush()
     plan_service.generate_plan(user, monday_of(now.date()), reason=reason, busy=busy)

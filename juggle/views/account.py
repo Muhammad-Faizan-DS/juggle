@@ -18,7 +18,7 @@ from ..models import (
 )
 from ..resources import ALL_RESOURCES
 from ..services import autopilot, rewards
-from ..services.clock import local_now
+from ..services.clock import local_now, timezones
 from .helpers import login_required, paginate, safe_next
 
 bp = Blueprint("account", __name__, url_prefix="/account")
@@ -60,6 +60,19 @@ def theme():
     else:
         response.delete_cookie("theme")
     return response
+
+
+@bp.post("/timezone")
+@login_required
+def use_device_timezone():
+    """Someone who skipped the questions still has the wrong clock. One tap sets it."""
+    zone = request.form.get("timezone")
+    if zone in timezones():
+        g.user.profile.timezone = zone
+        db.session.commit()
+        autopilot.refresh(g.user, local_now(g.user), "Right time zone")
+        flash("Now we have the same time.", "success")
+    return redirect(url_for("plans.today"))
 
 
 @bp.get("/notifications")

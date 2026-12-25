@@ -521,3 +521,24 @@ def test_every_answer_carries_safety_headers(client):
         assert headers["X-Content-Type-Options"] == "nosniff"
         assert headers["Referrer-Policy"] == "same-origin"
         assert "no-cache" in headers["Cache-Control"] and "public" not in headers["Cache-Control"]
+
+
+@pytest.mark.parametrize("sent,saved", [("Asia/Karachi", "Asia/Karachi"), ("Mars/Base", "UTC"), (None, "UTC")])
+def test_signup_uses_the_time_zone_of_the_browser(app, sent, saved):
+    person = {"name": "New", "email": "new@example.com", "password": "long-enough", "confirm": "long-enough"}
+    app.test_client().post("/signup", data=person | ({"timezone": sent} if sent else {}))
+    assert db.session.scalar(select(m.Profile.timezone)) == saved
+
+
+def test_one_tap_corrects_the_time_zone(client, demo):
+    demo.profile.timezone = "UTC"
+    db.session.commit()
+    before = latest(demo).number
+    assert "data-ask-zone" in client.get("/today").text
+    client.post("/account/timezone", data={"timezone": "Mars/Base"})
+    db.session.expire_all()
+    assert demo.profile.timezone == "UTC"
+    client.post("/account/timezone", data={"timezone": "Asia/Karachi"})
+    db.session.expire_all()
+    assert demo.profile.timezone == "Asia/Karachi" and latest(demo).number == before + 1
+    assert "data-ask-zone" not in client.get("/today").text
