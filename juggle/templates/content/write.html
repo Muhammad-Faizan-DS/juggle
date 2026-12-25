@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Write{% endblock %}
+{% block content %}
+{% set account, item = post.account, post.content_item %}{% set platform = account.platform %}
+{{ ui.back(url_for("content.week", week_start=post.scheduled_at.date()), "Posts") }}
+<div class="desk"><div>
+<div class="perch"><div><h1>{{ item.title }}</h1><p class="muted">{{ "Out since" if post.status == "published" else "Goes out" }} {{ post.scheduled_at.strftime("%A %d %B, %H:%M") }} on {{ platform.name }}</p></div>{{ ui.dollop("cheer" if post.status != "draft" else "happy", "camera") }}</div>
+<form method="post" class="card" data-desk>{{ form.hidden_tag() }}
+{% if siblings|length > 1 %}<nav class="chips" aria-label="The same piece elsewhere">{% for other in siblings %}<a class="chip-button" href="{{ url_for('content.write', post_id=other.id) }}"{% if other.id == post.id %} aria-current="page"{% endif %}>{% if other.status != "draft" %}{{ ui.icon("check") }}{% endif %}{{ other.account.platform.name }}</a>{% endfor %}</nav>{% endif %}
+{% if item.idea and item.idea.notes %}<p class="note">{{ ui.icon("bulb") }}{{ item.idea.notes }}</p>{% endif %}
+<div class="js-only"><h3>1. Stop them scrolling</h3><div class="chips">{% for line in openers %}<button type="button" class="chip-button" data-first>{{ line }}</button>{% endfor %}</div></div>
+<h3><label for="caption">2. Say your one thing</label></h3>
+{% set extra = {"aria-invalid": "true"} if form.caption.errors else {} %}
+{{ form.caption(rows=9, placeholder="Write it like you'd tell a friend.", **dict(extra, **{"data-words": "", "data-limit": platform.caption_limit})) }}
+{{ ui.notes(form.caption) }}
+<div class="js-only"><h3>3. Give them something to do</h3><div class="chips">{% for line in endings %}<button type="button" class="chip-button" data-last>{{ line }}</button>{% endfor %}</div>
+<div class="checks"><span class="ring" data-ring role="img"><b></b></span><ul><li data-check="first">Short first line</li><li data-check="fits">Fits on {{ platform.name }}</li><li data-check="last">Ends with a question or a next step</li></ul></div></div>
+{% if siblings|rejectattr("id", "equalto", post.id)|selectattr("status", "equalto", "draft")|list %}{{ ui.field(form.everywhere) }}{% endif %}
+<div class="row">{% if post.status == "draft" %}<button class="go huge" name="to" value="ready">{{ ui.icon("check") }}It's ready</button><button class="huge" name="to" value="save">Save for later</button>
+{% elif post.status == "scheduled" %}<button class="go" name="to" value="save">Save</button><button name="to" value="reopen">Not ready after all</button>{% else %}<button class="go" name="to" value="save">Save</button>{% endif %}</div></form>
+</div>
+<aside><section class="phone" aria-label="Preview"><header><span class="avatar">{% for part in current_user.name.split()[:2] %}{{ part[0]|upper }}{% endfor %}</span><div><strong>{{ account.handle }}</strong><small>{{ platform.name }}</small></div></header>
+<div class="shot"><strong>{{ item.title }}</strong><small>{{ platform.best_format }}</small></div><p data-preview>{{ post.caption or "" }}</p></section>
+<section class="card">{% if post.status == "published" %}<h2>How did it do?</h2>{% include "content/_results.html" %}
+{% else %}<h2>{{ "When it's time" if post.scheduled_at > now else "It's time" }}</h2><div class="stack">
+<button type="button" class="wide js-only" data-copy="caption">{{ ui.icon("list") }}<strong><span>Copy</span> the words</strong></button>
+{% if link %}<a class="button wide" href="{{ link }}" target="_blank" rel="noopener">{{ ui.icon("link") }}Open {{ platform.name }}</a>{% endif %}
+{{ ui.post_button(url_for("plans.answer_post", post_id=post.id, answer="published"), "It's posted", "wide" ~ (" go" if post.scheduled_at <= now), next=url_for("content.week", week_start=post.scheduled_at.date()), glyph="horn") }}</div>
+<p class="muted">Juggle can't post for you. It takes a copy and a paste.</p>{% endif %}
+<div class="row"><a class="button quiet small" href="{{ url_for('manage.edit', slug='posts', record_id=post.id, next=request.path) }}">{{ ui.icon("clock") }}Change the time</a>
+{{ ui.confirm("drop-post", "", "Delete this post?", url_for("manage.delete", slug="posts", record_id=post.id), "Delete", "quiet round", next=url_for("content.current"), glyph="trash") }}</div></section></aside></div>
+{% endblock %}

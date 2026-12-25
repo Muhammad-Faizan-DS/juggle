@@ -22,13 +22,14 @@ from ..models import (
     Task,
 )
 from ..resources import RESOURCES
-from . import autopilot, day_service, guide_service, plan_service
+from . import autopilot, content_service, day_service, guide_service, plan_service
 from .activity import record, take_turn
 from .clock import WEEKDAYS, format_minute, local_now, monday_of
 
 LARGEST_ID = 2**31 - 1
 MOST_TASKS = 50
 MOST_DAYS = 7
+MOST_POSTS = 40
 STEP_ITEMS = {"task": Task, "habit": Routine, "post": PlatformPost}
 JSON_TYPES = {"string": str, "integer": int}
 JSON_NAMES = {"string": "text", "integer": "a whole number"}
@@ -332,9 +333,41 @@ def mark_posted(link, post_id):
     post = RESOURCES["posts"].find(link.user, post_id)
     if post is None:
         raise ToolError("There is no post with that id. Use get_now to see the current one.")
-    post.status = "published"
+    finished = content_service.mark_published(post)
     db.session.commit()
+    if finished:
+        autopilot.refresh(link.user, local_now(link.user), "A post is out")
     return what_now(link)
+
+
+def list_posts(link):
+    """Posts from the last week and all that are still ahead."""
+    since = local_now(link.user) - content_service.LOOK_BACK
+    posts = db.session.scalars(
+        RESOURCES["posts"].query(link.user).where(PlatformPost.scheduled_at >= since)
+        .order_by(PlatformPost.scheduled_at).limit(MOST_POSTS)
+    )
+    return {"posts": [{
+        "post_id": post.id, "title": post.content_item.title, "platform": post.account.platform.name,
+        "goes_out": f"{post.scheduled_at:%Y-%m-%d %H:%M}", "status": post.status,
+        "words": post.caption, "most_characters": post.account.platform.caption_limit,
+        "works_best": post.account.platform.best_format,
+    } for post in posts]}
+
+
+def write_post(link, post_id, words):
+    post = RESOURCES["posts"].find(link.user, post_id)
+    if post is None:
+        raise ToolError("There is no post with that id. Use list_posts to see them.")
+    if post.status != "draft":
+        raise ToolError("This post is already finished, so its words stay as they are.")
+    problem = content_service.caption_problem(post.account, words)
+    if problem:
+        raise ToolError(problem)
+    post.caption = words
+    record(link.user, "updated", f"post: {post} (by {link.app_name})")
+    db.session.commit()
+    return {"saved": str(post), "next": "The person reads it in Posts and marks it ready."}
 
 
 def replan_today(link, reason, busy_from=None, busy_until=None):
@@ -381,6 +414,8 @@ ALL_TOOLS = [
     }, changes=False),
     Tool("list_roles", "See roles", "The person's roles, such as Student or Creator, with the content "
          "topics of each. Use it to pick a role before adding something.", list_roles, changes=False),
+    Tool("list_posts", "See posts", "Planned social posts with their words, platform, length limit and "
+         "status. Start here before writing one.", list_posts, changes=False),
     Tool("add_task", "Add a task", "Add something that has to be finished. Juggle finds the time for it "
          "and replies when it is booked. Priority 1 or 2 without a close due date only gets time that is left over.", add_task, {
         "title": text("A short name"), "role": ROLE, "due_date": DUE, "minutes": MINUTES,
@@ -417,6 +452,12 @@ ALL_TOOLS = [
     }, ("block_id", "action")),
     Tool("finish_habit", "Tick a habit", "Mark a habit as done today. Only when the person says so.",
          finish_habit, {"habit_id": number("The habit_id from get_now", 1, LARGEST_ID)}, ("habit_id",)),
+    Tool("write_post", "Write a post", "Save the words of a post that is still a draft. It replaces the words "
+         "that are there, so ask first if there are any. The person checks it before it goes out.",
+         write_post, {
+        "post_id": number("The post_id from list_posts", 1, LARGEST_ID),
+        "words": text("The full text of the post"),
+    }, ("post_id", "words")),
     Tool("mark_posted", "Mark a post as out", "Say that a post is published. Juggle does not post it.",
          mark_posted, {"post_id": number("The post_id from get_now", 1, LARGEST_ID)}, ("post_id",)),
     Tool("replan_today", "The day changed", "Rebuild the rest of the week when something came up. Give "

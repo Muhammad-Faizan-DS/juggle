@@ -1,0 +1,4 @@
+{# Three numbers from the platform. Needs `post`; `result` holds the last ones. #}
+<form method="post" class="numbers" action="{{ url_for('content.save_results', post_id=post.id) }}">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
+{% for name in ("views", "likes", "comments") %}<label>{{ name|capitalize }}<input type="number" name="{{ name }}" min="0" max="1000000000" inputmode="numeric"{% if name == "views" %} required{% endif %}{% if result %} value="{{ result[name] }}"{% endif %}></label>{% endfor %}
+<button class="go">Save</button></form>

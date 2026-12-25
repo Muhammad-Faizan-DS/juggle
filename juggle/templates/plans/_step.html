@@ -3,7 +3,9 @@
 {% set color = block.user_role.color if block and block.user_role else "#7a7f92" %}
 {% macro steer(action, label, style, glyph="", live="yes") %}{{ ui.post_button(url_for("plans.steer_block", block_id=block.id, action=action), label, style, live=live, glyph=glyph) }}{% endmacro %}
 {% macro finish(label, style="go huge") %}{{ ui.post_button(url_for("plans.update_block", block_id=block.id, status="done"), label, style, live="catch", color=color, glyph="check") }}{% endmacro %}
-{% macro stuck() %}
+{# Making a post? The writing desk is one tap away. #}
+{% macro desk() %}{% set post = block.content_item.posts|rejectattr("status", "equalto", "published")|first if block.content_item %}{% if post %}<a class="link" href="{{ url_for('content.write', post_id=post.id) }}">{{ ui.icon("pencil") }} Open the writing desk</a>{% endif %}{% endmacro %}
+{% macro stuck() %}{{ desk() }}
 <button type="button" class="link" popovertarget="stuck">I can't right now</button>
 <div popover id="stuck" class="sheet">{{ ui.dollop() }}<h2>No problem. What would help?</h2>
   <div class="stack">
@@ -50,7 +52,7 @@
   {% elif step.kind == "post" %}
     <div class="row">{{ ui.post_button(url_for("plans.answer_post", post_id=item.id, answer="published"), "It's posted", "go huge", live="catch", color=item.account.user_role.color, glyph="check") }}
     {{ ui.post_button(url_for("plans.answer_post", post_id=item.id, answer="tomorrow"), "Tomorrow instead", "huge", live="yes") }}</div>
-    <a class="link" href="{{ url_for('manage.edit', slug='posts', record_id=item.id, next=url_for('plans.today')) }}">See the post</a>
+    <a class="link" href="{{ url_for('content.write', post_id=item.id) }}">{{ "Get the words" if item.caption else "Write the words" }}</a>
   {% elif step.kind == "routine" %}
     {% if item.steps %}<ol class="walk" data-walk>{% for part in item.steps %}<li>{{ part.title }}<span>{{ part.minutes }} min</span></li>{% endfor %}</ol>{% endif %}
     <div class="row"><button type="button" class="go huge" data-walk-next hidden>Next{{ ui.icon("right") }}</button>

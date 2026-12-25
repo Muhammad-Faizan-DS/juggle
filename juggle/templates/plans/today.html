@@ -54,7 +54,7 @@
     <a class="grow" href="{{ url_for('manage.edit', slug='tasks', record_id=task.id, next=url_for('plans.today')) }}">{{ task.title }}</a>
     {{ ui.post_button(url_for("plans.complete_task", task_id=task.id), "", "round", live="catch", color=task.user_role.color, glyph="check", name="Finish " ~ task.title) }}</li>
   {% else %}<li class="muted">Nothing due this week.</li>{% endfor %}
-  {% for post in posts %}<li>{{ ui.pebble("horn", "#ff62a5") }}<span class="when">{{ post.scheduled_at.strftime("%H:%M") }}</span><a class="grow" href="{{ url_for('manage.edit', slug='posts', record_id=post.id, next=url_for('plans.today')) }}">Post: {{ post }}</a></li>{% endfor %}</ul>
+  {% for post in posts %}<li>{{ ui.pebble("horn", "#ff62a5") }}<span class="when">{{ post.scheduled_at.strftime("%H:%M") }}</span><a class="grow" href="{{ url_for('content.write', post_id=post.id) }}">Post: {{ post }}</a></li>{% endfor %}</ul>
   <a class="button" href="{{ url_for('manage.create', slug='tasks', next=url_for('plans.today')) }}">{{ ui.icon("plus") }}Something new came up</a></section>
 </div>
 {% endif %}

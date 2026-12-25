@@ -1,5 +1,5 @@
 """Today, the weekly plan, replanning and the weekly review."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, session, url_for
 from sqlalchemy import select
@@ -122,17 +122,21 @@ def more_time(task_id):
 @login_required
 def answer_post(post_id, answer):
     post = RESOURCES["posts"].find(g.user, post_id) or abort(404)
+    now, finished = local_now(g.user), False
     if answer == "published":
-        post.status = "published"
+        finished = content_service.mark_published(post)
     else:
-        post.scheduled_at += timedelta(days=1)
+        day = max(now.date(), post.scheduled_at.date()) + timedelta(days=1)
+        post.scheduled_at = datetime.combine(day, post.scheduled_at.time())
     try:
         db.session.commit()
     except IntegrityError:  # another post already has that time
         db.session.rollback()
         flash("Tomorrow already has a post at that time.", "error")
         return redirect(url_for("manage.edit", slug="posts", record_id=post_id))
-    return redirect(url_for("plans.today"))
+    if finished:  # no more time needed to make it
+        autopilot.refresh(g.user, now, "A post is out")
+    return redirect(safe_next(url_for("plans.today")))
 
 
 @bp.post("/routines/<int:routine_id>/log")

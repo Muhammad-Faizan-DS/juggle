@@ -41,6 +41,11 @@ def strip_or_none(value):
     return strip(value) or None
 
 
+def one_line_end(value):
+    """Browsers send two characters for each line end. Platforms count one."""
+    return value.replace("\r\n", "\n") if value else value
+
+
 def optional_int(value):
     return int(value) if value not in (None, "") else None
 
@@ -175,6 +180,26 @@ class OrganizationForm(Form):
 class InviteForm(Form):
     email = EmailField("Their email", filters=[strip], validators=[DataRequired(), EMAIL_PATTERN])
     role_id = SelectField("Access", coerce=int)
+
+
+class IdeaForm(Form):
+    title = StringField("Idea", filters=[strip], validators=[DataRequired(), Length(max=160)])
+    pillar_id = SelectField("Topic", coerce=int)
+
+
+class PostingTimesForm(Form):
+    posts = IntegerField("Posts a week", validators=[InputRequired(), NumberRange(1, 7)])
+
+
+class CaptionForm(Form):
+    caption = TextAreaField("Words", filters=[strip_or_none, one_line_end], validators=[Optional()])
+    everywhere = BooleanField("Use these words on the other platforms too")
+
+
+class ResultForm(Form):
+    views = IntegerField("Views", validators=[InputRequired(), NumberRange(0, 10**9)])
+    likes = IntegerField("Likes", validators=[Optional(), NumberRange(0, 10**9)])
+    comments = IntegerField("Comments", validators=[Optional(), NumberRange(0, 10**9)])
 
 
 class CommentForm(Form):

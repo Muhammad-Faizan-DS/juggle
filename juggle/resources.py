@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from . import models as m
 from .extensions import db
 from .services.clock import WEEKDAYS
+from .services.content_service import caption_problem
 
 DAY_CHOICES = [(str(i), name) for i, name in enumerate(WEEKDAYS)]
 PRIORITY_CHOICES = [("5", "Top"), ("4", "High"), ("3", "Normal"), ("2", "Low"), ("1", "Lowest")]
@@ -162,10 +163,8 @@ def check_task(data, _record, _user):
 
 def check_post(data, _record, _user):
     account = db.session.get(m.PlatformAccount, data["account_id"])
-    if len(data["caption"] or "") > account.platform.caption_limit:
-        limit = account.platform.caption_limit
-        return {"caption": f"{account.platform} captions can have at most {limit} characters."}
-    return {}
+    problem = caption_problem(account, data["caption"])
+    return {"caption": problem} if problem else {}
 
 
 ROLE_FIELD = Field("user_role_id", "Role", ref=m.UserRolePack)

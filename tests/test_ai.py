@@ -249,10 +249,24 @@ def test_cookie_alone_does_not_open_the_address(client):
 def test_looking_only(connect):
     ask = connect("look")
     names = [tool["name"] for tool in ask("tools/list").json["result"]["tools"]]
-    assert names == ["get_now", "get_schedule", "list_tasks", "list_roles"]
+    assert names == ["get_now", "get_schedule", "list_tasks", "list_roles", "list_posts"]
     before = db.session.query(m.Task).count()
     assert "only look" in ask.use("add_task", title="Essay", role="Student")
     assert db.session.query(m.Task).count() == before
+
+
+def test_an_ai_writes_a_draft_but_not_a_finished_post(demo, connect):
+    ask = connect()
+    post = ask.use("list_posts")["posts"][0]
+    assert post["words"] is None and post["most_characters"] == 2200
+    ask.use("write_post", post_id=post["post_id"], words="Hello")
+    assert "at most" in ask.use("write_post", post_id=post["post_id"], words="a" * 2201)
+    saved = db.session.get(m.PlatformPost, post["post_id"])
+    db.session.refresh(saved)
+    assert (saved.caption, saved.status) == ("Hello", "draft")
+    saved.status = "scheduled"
+    db.session.commit()
+    assert "already finished" in ask.use("write_post", post_id=saved.id, words="New")
 
 
 def test_no_tool_deletes():

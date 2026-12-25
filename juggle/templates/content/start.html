@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Posts{% endblock %}
+{% block content %}
+{{ ui.place("Where do you post?", "Pick one. I'll plan it, help you write it and tell you when it's time.", "megaphone", hat="camera") }}
+{% set tones = ["#ff62a5", "#2fb3c9", "#ff6b4f", "#4a83ff", "#7a7f92", "#9c80ff"] %}
+<div class="toys start">{% for platform in platforms %}<a class="toy" style="--role: {{ tones[loop.index0 % 6] }}" href="{{ url_for('manage.create', slug='accounts', platform_id=platform.id, next=url_for('content.current')) }}">{{ ui.pebble("horn", tones[loop.index0 % 6]) }}<strong>{{ platform.name }}</strong><small>{{ platform.best_format }}</small></a>{% endfor %}</div>
+{% endblock %}

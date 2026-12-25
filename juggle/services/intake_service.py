@@ -7,8 +7,6 @@ A question's `target` decides what its answer changes:
   goal:<title>        a weekly goal with the given number
   content.<part>      platform, handle, posts per week or main topic
 """
-from datetime import time
-
 from sqlalchemy import select
 
 from ..extensions import db
@@ -21,16 +19,15 @@ from ..models import (
     PackQuestion,
     Platform,
     PlatformAccount,
-    PostingSlot,
     Question,
     Questionnaire,
     RolePack,
     Task,
     UserRolePack,
 )
+from .content_service import add_posting_times
 
 DEADLINE_TASK_MINUTES = 180
-POST_TIME = time(18, 0)
 
 
 def active_questionnaire():
@@ -174,13 +171,7 @@ def apply_content(role, details):
             )
             db.session.add(account)
             db.session.flush()
-            posts = min(7, details.get("posts_per_week") or 0)
-            for index in range(posts):
-                db.session.add(
-                    PostingSlot(
-                        account_id=account.id, weekday=index * 7 // posts, post_time=POST_TIME
-                    )
-                )
+            add_posting_times(account, min(7, details.get("posts_per_week") or 0))
     topic = details.get("topic")
     if topic and topic not in {pillar.name for pillar in role.content_pillars}:
         db.session.add(ContentPillar(user_role_id=role.id, name=topic))

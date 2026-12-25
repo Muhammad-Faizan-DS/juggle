@@ -74,7 +74,8 @@ Without `DATABASE_URL`, Vercel uses a temporary SQLite file that is lost on ever
   open in a tab
 - **Week view:** timetable, overload warning, focus role, and what changed
 - **Weekly review (optional):** compares planned and done, and suggests smaller targets
-- **Content plan:** posting times, ideas and posts for each platform (no automatic posting)
+- **Posts:** one next move at a time, ideas from your own topics, a writing desk with a live preview and
+  length check, and what works best (no automatic posting)
 - **Teams:** coaches can view and comment on the plans of people who accept an invitation.
   Personal blocks show only as "Private"
 - **Connect your AI:** Claude, ChatGPT and other apps that speak MCP can read the plan and help with it
@@ -109,7 +110,7 @@ Juggle is an [MCP](https://modelcontextprotocol.io) server at `/mcp`. A person c
 from **Me > Connect your AI**, pastes it in their AI app, logs in to Juggle and says whether the
 app may only look or also help. The AI app does the thinking; Juggle itself still uses no AI.
 
-- `services/ai_tools.py` has the 16 tools, such as `get_now`, `add_task` and `replan_today`. New
+- `services/ai_tools.py` has the 18 tools, such as `get_now`, `add_task` and `replan_today`. New
   records go through the same forms as the website. No tool deletes anything, and "What I did"
   shows what an app added or changed.
 - `services/ai_access.py` handles access (OAuth 2.1 with PKCE). The app never sees the password.

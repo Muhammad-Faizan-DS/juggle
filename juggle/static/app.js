@@ -554,6 +554,46 @@ document.addEventListener("click", (event) => {
   $$(".day").forEach((day) => day.classList.toggle("is-open", day.id === tab.dataset.dayTab));
 });
 
+// --- Writing desk: a live preview, a length ring and three friendly checks ----------------
+
+const words = $("[data-words]");
+if (words) {
+  const limit = Number(words.dataset.limit), ring = $("[data-ring]"), saved = words.value;
+  const lines = () => words.value.split("\n").map((line) => line.trim()).filter(Boolean);
+  const show = () => {
+    const used = [...words.value.trim()].length, all = lines(), last = all.at(-1) || "";
+    $("[data-preview]").textContent = words.value.trim();
+    ring.style.setProperty("--used", Math.min(1, used / limit));
+    ring.classList.toggle("is-over", used > limit);
+    ring.setAttribute("aria-label", `${used} of ${limit} characters`);
+    $("b", ring).textContent = limit - used;
+    const good = {
+      first: all.length > 0 && all[0].length <= 80,
+      fits: used > 0 && used <= limit,
+      last: all.length > 1 && /\?|\b(save|share|send|follow|comment|tell|try|link|reply|join|read|watch|vote)\b/i.test(last),
+    };
+    Object.entries(good).forEach(([name, ok]) => $(`[data-check="${name}"]`).classList.toggle("is-ok", ok));
+  };
+  words.addEventListener("input", show);
+  document.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-first], [data-last]");
+    if (!chip) return;
+    const line = chip.textContent, all = words.value.trim(), choices = $$(chip.matches("[data-first]") ? "[data-first]" : "[data-last]").map((other) => other.textContent);
+    const rows = all ? all.split("\n") : [], at = chip.matches("[data-first]") ? 0 : rows.length - 1;
+    if (choices.includes(rows[at]?.trim())) rows[at] = line; // swap one suggestion for another
+    else if (chip.matches("[data-first]")) rows.unshift(line, "");
+    else rows.push(...(rows.length ? ["", line] : [line]));
+    words.value = rows.join("\n");
+    words.focus();
+    play([4], 0, 0.06);
+    show();
+  });
+  let leaving = false;
+  words.form.addEventListener("submit", () => { leaving = true; });
+  addEventListener("beforeunload", (event) => { if (!leaving && words.value !== saved) event.preventDefault(); });
+  show();
+}
+
 // --- Runs on load and after every swap ----------------------------------------------------
 
 function prepare() {
