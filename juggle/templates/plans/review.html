@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Look back{% endblock %}
+{% block content %}
+<div class="narrow">{{ ui.back(url_for("plans.week", week_start=week_start), "Week") }}<h1>How was your week?</h1>
+<section class="card">
+{% if completion %}<ul class="bars">{% for row in completion %}
+<li style="--role: {{ row.role.color }}"><strong>{{ row.role.name.split(" / ")[0] }}</strong><span>{{ row.done|duration }} of {{ row.planned|duration }}</span><div class="bar"><i style="--share: {{ (row.done / ([row.planned, 1]|max))|round(3) }}"></i></div></li>{% endfor %}</ul>
+{% else %}<p>No flexible work was planned.</p>{% endif %}</section>
+<form method="post" class="card">
+  {{ form.hidden_tag() }}
+  {% macro prompts(name, words) %}<div class="chips js-only">{% for word in words %}<button type="button" class="chip-button" data-phrase="{{ word }}" data-for="{{ name }}" aria-pressed="false">{{ word }}</button>{% endfor %}</div>{% endmacro %}
+  {{ ui.field(form.wins) }}{{ prompts("wins", ["Kept my promises", "Finished early", "Rested well"]) }}
+  {{ ui.field(form.blockers) }}{{ prompts("blockers", ["Too tired", "Planned too much", "Things came up"]) }}
+  {{ ui.field(form.focus_role_id) }}
+  {% if suggestions %}<div class="hint">{{ ui.dollop() }}<div><p>Some roles were too heavy. Shall I shrink them?</p>
+  <ul class="plain">{% for role, hours in suggestions %}<li>{{ role.name }}: {{ role.weekly_hours }}h to {{ hours }}h</li>{% endfor %}</ul></div></div>{{ ui.field(form.lower_targets) }}{% endif %}
+  <button class="go wide">Build next week</button>
+</form></div>
+{% endblock %}

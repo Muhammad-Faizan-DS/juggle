@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% block title %}{{ "Edit team" if organization else "Create a team" }}{% endblock %}
+{% block content %}<div class="narrow">{{ ui.back(url_for("teams.index"), "Teams") }}<h1>{{ "Edit team" if organization else "New team" }}</h1><form method="post" class="card">{{ ui.all_fields(form) }}<button class="go wide">Save</button></form></div>{% endblock %}

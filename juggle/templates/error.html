@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% block title %}{{ code }}{% endblock %}
+{% block content %}<div class="narrow center">{{ ui.dollop("oops") }}<h1>{{ message }}</h1><p><a class="button go" href="{{ url_for('plans.home') }}">Take me back</a></p></div>{% endblock %}

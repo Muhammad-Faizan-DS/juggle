@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Week of {{ week_start.strftime("%d %b") }}{% endblock %}
+{% block content %}
+<div class="heading"><h1>Week of {{ week_start.strftime("%d %B") }}</h1>
+<div class="row"><a class="button quiet round" aria-label="Previous week" href="{{ url_for('plans.week', week_start=week_start - timedelta(days=7)) }}">{{ ui.icon("left") }}</a>
+<a class="button quiet round" aria-label="Next week" href="{{ url_for('plans.week', week_start=week_start + timedelta(days=7)) }}">{{ ui.icon("right") }}</a>
+{% if version and week_start <= today %}<a class="button quiet" href="{{ url_for('plans.review', week_start=week_start) }}">{{ ui.icon("flag") }}Look back</a>{% endif %}</div></div>
+
+<div data-region="week">
+{% if version and version.id != latest.id %}<p class="flash info">{{ ui.dollop() }}<span>This is version {{ version.number }}, an older one. <a href="{{ url_for('plans.week', week_start=week_start) }}">Show the latest</a></span></p>{% endif %}
+{% if version %}
+{% set over = version.requested_minutes - version.capacity_minutes %}
+{% set room = [version.capacity_minutes, version.requested_minutes, 1]|max %}
+<section class="card fit">
+  {% set parts = [] %}{% for row in version.role_summary %}{% set _ = parts.append((row.color, row.scheduled / room)) %}{% endfor %}
+    <h2>{% if over > 0 %}This week is {{ over|duration }} too full{% elif version.role_summary|sum(attribute="short") %}Almost everything fits{% else %}Everything fits{% endif %}</h2>
+    <p>{% if over > 0 %}The urgent things are in. Tap a role to give it more time.{% else %}Tap a role to give it extra time.{% endif %}</p>
+    {{ ui.load(parts, (version.scheduled_minutes|duration) ~ " planned out of " ~ (version.capacity_minutes|duration), over > 0) }}
+    {% if can_plan and version.id == latest.id %}
+    <form method="post" class="focus" data-live="yes" action="{{ url_for('plans.generate', week_start=week_start) }}">{{ form.hidden_tag() }}
+      <div class="picks" data-auto>
+      <label class="pick" style="--role: #7a7f92"><input type="radio" name="focus_role_id" value=""{% if not plan.focus_role_id %} checked{% endif %}><span class="disc">{{ ui.icon("sliders") }}</span>Balanced</label>
+      {% for role in roles %}<label class="pick" style="--role: {{ role.color }}"><input type="radio" name="focus_role_id" value="{{ role.id }}"{% if plan.focus_role_id == role.id %} checked{% endif %}><span class="disc">{{ ui.icon(role|role_icon) }}</span>{{ role.name.split(" / ")[0] }}</label>{% endfor %}
+      </div><noscript><button>Use this</button></noscript></form>{% endif %}
+</section>
+{% include "plans/_timetable.html" %}
+<div class="split">
+<section class="card"><h2>Time per role</h2>
+  <ul class="bars">{% for row in version.role_summary if row.fixed or row.requested %}
+  {% set wanted = [row.fixed + row.requested, 1]|max %}
+  <li style="--role: {{ row.color }}"><strong>{{ row.name }}</strong><span>{{ (row.fixed + row.scheduled)|duration }}{% if row.short %} <b class="error">{{ row.short|duration }} left out</b>{% endif %}</span>
+  <div class="bar" title="{{ row.fixed|duration }} fixed, {{ row.scheduled|duration }} of {{ row.requested|duration }} flexible"><i style="--share: {{ (row.fixed + row.scheduled) / wanted }}"></i></div></li>{% endfor %}</ul>
+</section>
+<aside>
+  {% if version.warnings %}<section class="card"><h2>Good to know</h2><ul class="rows">{% for warning in version.warnings %}<li>{{ ui.icon("bell") }}<span class="grow">{{ warning }}</span></li>{% endfor %}</ul></section>{% endif %}
+  {% if comments %}<section class="card"><h2>From your coach</h2>{% for comment in comments %}<blockquote>{{ comment.body }}<footer class="muted">{{ comment.author.name }}</footer></blockquote>{% endfor %}</section>{% endif %}
+  {% if adjustments %}<details class="card"><summary>Changes this week</summary>
+  {% for change in adjustments %}<p><strong>Version {{ change.plan_version.number }}:</strong> {{ change.reason }}{% if change.lost_minutes %} ({{ change.lost_minutes|duration }} lost){% endif %}</p>{% endfor %}
+  <p class="row">{% for item in plan.versions[-6:] %}<a class="button quiet small" href="{{ url_for('plans.week', week_start=week_start, number=item.number) }}">Version {{ item.number }}</a>{% endfor %}</p></details>{% endif %}
+</aside></div>
+{% elif can_plan %}
+<div class="empty">{{ ui.dollop("wave") }}<p>I'll plan this week when it comes.</p>
+<form method="post" action="{{ url_for('plans.generate', week_start=week_start) }}">{{ form.hidden_tag() }}<input type="hidden" name="focus_role_id" value=""><button class="huge">Show me now</button></form></div>
+{% else %}{{ ui.empty("There is no plan for this week.", url_for("plans.week_now"), "Go to this week", "sleep") }}{% endif %}
+</div>
+{% endblock %}

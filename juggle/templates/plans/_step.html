@@ -1,0 +1,54 @@
+{# The one thing to do now. `step` comes from services/guide_service.py. #}
+{% set block, item = step.block, step.item %}
+{% set color = block.user_role.color if block and block.user_role else "#7a7f92" %}
+{% macro steer(action, label, style, glyph="", live="yes") %}{{ ui.post_button(url_for("plans.steer_block", block_id=block.id, action=action), label, style, live=live, glyph=glyph) }}{% endmacro %}
+{% macro finish(label, style="go huge") %}{{ ui.post_button(url_for("plans.update_block", block_id=block.id, status="done"), label, style, live="catch", color=color, glyph="check") }}{% endmacro %}
+{% macro stuck() %}
+<button type="button" class="link" popovertarget="stuck">I can't right now</button>
+<div popover id="stuck" class="sheet">{{ ui.dollop() }}<h2>No problem. What would help?</h2>
+  <div class="stack">
+    {{ steer("later", "Move it for me", "go wide", "shuffle") }}
+    {{ ui.post_button(url_for("plans.update_block", block_id=block.id, status="missed"), "Skip it today", "wide", live="yes") }}
+    <a class="button" href="{{ url_for('plans.day_changed') }}">My whole day changed</a>
+  </div></div>
+{% endmacro %}
+<section class="step is-{{ step.kind }}" data-step="{{ step.kind }}{{ block.id if block }}{{ item.id if item }}" data-seconds="{{ seconds_left }}"{% if step.kind == "done" %} data-all-done{% endif %} style="--role: {{ color }}">
+  <p class="eyebrow">{% if role %}{{ ui.pebble(role|role_icon, role.color, "tiny") }}{% endif %}
+  {%- if step.kind == "now" %}Do this now{% elif step.kind == "doing" %}You're on it{% elif step.kind == "busy" %}Until {{ block.end_minute|clock }}
+  {%- elif step.kind == "next" %}Up next at {{ block.start_minute|clock }}{% elif step.kind == "post" %}Time to post{% elif step.kind == "confirm" %}Quick question
+  {%- else %}Hi, {{ current_user.name.split()[0] }}{% endif %}</p>
+  <h1 tabindex="-1">{{ step.title }}</h1>
+
+  {% if step.kind == "doing" %}
+    {% set total = [(block.end_minute - block.start_minute) * 60, 60]|max %}
+    <div class="clock" data-total="{{ total }}">
+      <b data-left role="timer">{{ block.end_minute|clock }}</b>
+      <span data-clock-text>{{ "Stop at " ~ (block.end_minute|clock) }}</span>
+      <div class="meter"><i style="--left: {{ ([seconds_left, 0]|max / total)|round(3) }}"></i></div>
+    </div>
+    <div class="row">{{ finish("Done") }}{{ steer("extend", "10 more minutes", "huge", "plus") }}</div>
+    {{ stuck() }}
+  {% else %}
+  <p class="lead">{{ step.text }}</p>
+  {% if step.kind == "plan" %}<a class="button go huge" href="{{ url_for('onboarding.choose_roles') }}">Let's go{{ ui.icon("right") }}</a>
+  {% elif step.kind == "now" %}
+    <div class="row">{{ steer("start", "Start " ~ (step.minutes|duration), "go huge", "play") }}{{ finish("Already done", "huge") }}</div>
+    {{ stuck() }}
+  {% elif step.kind in ("next", "busy") %}
+    <p class="ready"><b data-left>{{ (step.until - minute)|duration }}</b> {{ "until we go on" if step.kind == "next" else "to go" }}</p>
+    <div class="row">{% if step.kind == "next" and block.kind == "work" %}{{ steer("start", "Start it now", "huge", "play") }}{% endif %}
+    <button type="button" class="huge" data-remind hidden>{{ ui.icon("bell") }}Tell me when</button></div>
+  {% elif step.kind == "confirm" %}
+    <div class="row">{{ ui.post_button(url_for("plans.complete_task", task_id=item.id), "Yes, finished", "go huge", live="yes", glyph="check") }}
+    {{ ui.post_button(url_for("plans.more_time", task_id=item.id), "Not yet", "huge", live="yes") }}</div>
+  {% elif step.kind == "post" %}
+    <div class="row">{{ ui.post_button(url_for("plans.answer_post", post_id=item.id, answer="published"), "It's posted", "go huge", live="yes", glyph="check") }}
+    {{ ui.post_button(url_for("plans.answer_post", post_id=item.id, answer="tomorrow"), "Tomorrow instead", "huge", live="yes") }}</div>
+    <a class="link" href="{{ url_for('manage.edit', slug='posts', record_id=item.id, next=url_for('plans.today')) }}">See the post</a>
+  {% elif step.kind == "routine" %}
+    {% if item.steps %}<ol class="walk" data-walk>{% for part in item.steps %}<li>{{ part.title }}<span>{{ part.minutes }} min</span></li>{% endfor %}</ol>{% endif %}
+    <div class="row"><button type="button" class="go huge" data-walk-next hidden>Next{{ ui.icon("right") }}</button>
+    <div data-walk-end>{{ ui.post_button(url_for("plans.log_routine", routine_id=item.id), "Done", "go huge", live="yes", glyph="check") }}</div></div>
+  {% elif step.kind == "review" %}<a class="button go huge" href="{{ url_for('plans.review', week_start=version.plan.week_start) }}">Look back</a>
+  {% endif %}{% endif %}
+</section>

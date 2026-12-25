@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Set up once, then follow{% endblock %}
+{% block content %}
+<form action="{{ url_for('auth.signup') }}">
+  {% call ui.world("#3f8ae0", "none", [], "wave") %}
+    <h1>Set up once.<br>Then just follow.</h1>
+    <p class="lead">Juggle tells you what to do next and for how long, all day.</p>{% endcall %}
+  <h2>What do you do?</h2>
+  <div class="toys" data-picker="[]">
+  {% for pack in packs %}
+    <label class="toy" style="--role: {{ pack.color }}"><input type="checkbox" name="with" value="{{ pack.id }}" data-color="{{ pack.color }}" data-icon="{{ pack|role_icon }}" data-hours="{{ pack.default_weekly_hours }}">
+    {{ ui.pebble(pack|role_icon, pack.color) }}<strong>{{ pack.name.split(" / ")[0] }}</strong></label>
+  {% endfor %}
+  </div>
+  <div class="card gauge" data-total="40"><div><p data-verdict aria-live="polite">Pick one or more</p><div class="tube" data-level><i></i></div>
+  <small class="muted">Out of about 40 free hours in a normal week.</small></div>
+  <button class="go huge">Lead my day{{ ui.icon("right") }}</button></div>
+</form>
+{% endblock %}

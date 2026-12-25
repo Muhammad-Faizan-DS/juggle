@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ resource.plural }}{% endblock %}
+{% block content %}
+{{ ui.back(url_for("manage.hub"), "My setup") }}
+<div class="heading"><h1>{{ resource.plural }}</h1><a class="button go" href="{{ url_for('manage.create', slug=resource.slug) }}">{{ ui.icon("plus") }}Add {{ resource.singular }}</a></div>
+{% if resource.help %}<p class="muted">{{ resource.help }}</p>{% endif %}
+{% if page.items %}
+<ul class="card rows things">
+{% for item in page.items %}
+{% set role = item if resource.slug == "roles" else item.user_role if "user_role" in resource.columns else None %}
+<li>{{ ui.pebble(role|role_icon if resource.slug == "roles" else RESOURCE_ICONS.get(resource.slug, "sliders"), role.color if role else "#6b6280") }}
+  <div class="grow"><a class="name" href="{{ url_for('onboarding.role_details', role_id=item.id) if resource.slug == 'roles' else url_for('manage.edit', slug=resource.slug, record_id=item.id) }}">{{ item|cell(resource.columns[0]) }}</a>
+  <dl>{% for column in resource.columns[1:] %}{% set value = item|cell(column) %}{% if value not in ("–", "Open", "Active") %}{% set glyph = "star" if column == "user_role" else column|column_icon %}<div><dt{% if glyph %} class="hidden"{% endif %}>{{ resource.column_label(column) }}</dt><dd>{% if glyph and glyph != "star" %}{{ ui.icon(glyph) }}{% endif %}{{ value }}</dd></div>{% endif %}{% endfor %}</dl></div>
+  <a class="button quiet round" aria-label="Edit {{ item|cell(resource.columns[0]) }}" href="{{ url_for('manage.edit', slug=resource.slug, record_id=item.id) }}">{{ ui.icon("pencil") }}</a>
+  {{ ui.confirm("delete-" ~ item.id, "", "Delete this " ~ resource.singular ~ "?", url_for("manage.delete", slug=resource.slug, record_id=item.id), "Delete", "quiet round", glyph="trash") }}</li>
+{% endfor %}</ul>
+{{ ui.pager(page, "manage.index", slug=resource.slug) }}
+{% else %}{{ ui.empty("No " ~ resource.plural|lower ~ " yet.", url_for("manage.create", slug=resource.slug), "Add the first one") }}{% endif %}
+{% endblock %}

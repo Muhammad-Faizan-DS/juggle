@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}A few questions{% endblock %}
+{% block content %}
+{% set total = sections|map("last")|map("length")|sum %}
+<form method="post" class="quiz" data-quiz novalidate>
+  {{ form.hidden_tag() }}
+  {{ ui.world(mood="wave", small=True) }}
+  <div class="road" data-road role="progressbar" aria-label="Questions answered" aria-valuemin="1" aria-valuemax="{{ total }}" aria-valuenow="1"><i></i></div>
+  {% for role, names in sections %}{% for name in names %}
+  <section class="card question" data-question{% if role %} data-color="{{ role.color }}" data-icon="{{ role|role_icon }}" style="--role: {{ role.color }}"{% endif %}>
+    <p class="tag">{% if role %}{{ ui.pebble(role|role_icon, role.color, "tiny") }}{{ role.name }}{% else %}{{ ui.pebble("sun", "#d98a00", "tiny") }}Your days{% endif %}</p>
+    {{ ui.field(form[name]) }}
+  </section>
+  {% endfor %}{% endfor %}
+  <div class="row between"><button type="button" class="quiet" data-back hidden>{{ ui.icon("left") }}Back</button>
+  <button type="submit" class="quiet" data-build>I'm ready</button>
+  <button type="button" class="go" data-next hidden>Next{{ ui.icon("right") }}</button></div>
+</form>
+{% endblock %}

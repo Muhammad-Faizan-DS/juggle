@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ member.user.name }}{% endblock %}
+{% block content %}
+{{ ui.back(url_for("teams.detail", organization_id=organization.id), organization.name) }}
+<h1>{{ member.user.name }}: week of {{ week_start.strftime("%d %B") }}</h1>
+{% if not version %}{{ ui.empty("There is no plan for this week yet.") }}{% else %}
+<div class="split"><section class="card"><h2>Timetable</h2>
+{% for day, items in blocks|groupby("day") %}<h3>{{ day.strftime("%A %d") }}</h3>
+{% for block in items %}{% set private = not block.user_role or block.user_role.is_personal %}<div class="line"><span class="time">{{ block.start_minute|clock }}–{{ block.end_minute|clock }}</span><span class="grow">{{ "Private" if private else block.title }}</span>{% if not private and block.kind == "work" %}<span class="muted">{{ block.status }}</span>{% endif %}</div>{% endfor %}{% endfor %}</section>
+<aside><section class="card"><h2>Done so far</h2><ul class="bars">{% for row in completion %}<li style="--role: {{ row.role.color }}"><strong>{{ row.role.name }}</strong><span>{{ row.done|duration }} of {{ row.planned|duration }}</span><div class="bar"><i style="--share: {{ row.done / ([row.planned, 1]|max) }}"></i></div></li>{% endfor %}</ul></section>
+<section class="card"><h2>Comments</h2>{% for comment in comments %}<blockquote>{{ comment.body }}<footer class="muted">{{ comment.author.name }}{% if comment.author_id == current_user.id %} {{ ui.post_button(url_for("teams.delete_comment", comment_id=comment.id), "Delete", "small quiet") }}{% endif %}</footer></blockquote>{% endfor %}
+<form method="post" action="{{ url_for('teams.add_comment', organization_id=organization.id, member_id=member.id) }}">{{ ui.all_fields(form) }}<button class="small">Add comment</button></form></section></aside></div>{% endif %}
+{% endblock %}

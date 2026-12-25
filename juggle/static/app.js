@@ -1,0 +1,382 @@
+// Page behaviour. Buttons are real forms, so the server stays in charge.
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const root = document.documentElement;
+const buzz = (pattern) => navigator.userActivation?.hasBeenActive && navigator.vibrate?.(pattern);
+
+// --- Movement: follows the device until the person chooses for themselves --------
+
+const deviceCalm = matchMedia("(prefers-reduced-motion: reduce)");
+const isCalm = () => root.classList.contains("calm");
+
+function setMotion() {
+  const choice = localStorage.getItem("motion") || "auto"; // "on", "off" or "auto"
+  root.classList.toggle("calm", choice === "auto" ? deviceCalm.matches : choice === "off");
+  $$("[data-motion]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.motion === choice)));
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-motion]");
+  if (!button) return;
+  localStorage.setItem("motion", button.dataset.motion);
+  setMotion();
+});
+deviceCalm.addEventListener("change", setMotion);
+setMotion();
+
+// --- Live forms: send, then swap in the parts of the page that changed ----------
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target;
+  if (!form.matches("[data-live]") || event.defaultPrevented) return;
+  event.preventDefault();
+  if (form.dataset.busy) return;
+  form.dataset.busy = "1";
+  const button = event.submitter;
+  const body = new FormData(form, button);
+  button?.classList.add("is-busy");
+  const flight = form.dataset.live === "catch" ? throwBall(button || form, form.dataset.color) : null;
+  try {
+    const [response] = await Promise.all([fetch(form.action, { method: "POST", body }), flight]);
+    if (!response.ok) throw new Error(response.status);
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    if (new URL(response.url).pathname !== location.pathname) return location.assign(response.url);
+    swap(page, form.dataset.live === "catch");
+  } catch {
+    location.reload(); // show what the server really has
+  }
+});
+
+function swap(page, caught) {
+  $$("[popover]:popover-open").forEach((sheet) => sheet.hidePopover());
+  const focused = document.activeElement?.closest("[data-region]")?.dataset.region;
+  const change = () => {
+    $$("[data-region]").forEach((region) => {
+      const fresh = $(`[data-region="${region.dataset.region}"]`, page);
+      if (fresh) region.replaceWith(document.adoptNode(fresh));
+    });
+    prepare();
+  };
+  if (document.startViewTransition && !isCalm()) document.startViewTransition(change);
+  else change();
+  if (focused) setTimeout(() => $(`[data-region="${focused}"] :is(h1, h2)`)?.focus({ preventScroll: true }), 50);
+  if (caught) {
+    cheer();
+    buzz([14, 40, 24]);
+    if ($("[data-all-done]", page)) party();
+  }
+}
+
+function cheer() {
+  if (!isCalm()) $("[data-scene] .dollop")?.animate([{ translate: "0" }, { translate: "0 -26px" }, { translate: "0" }], { duration: 420, iterations: 2, easing: "ease-out" });
+}
+
+// A finished block becomes a ball that flies to the day's trail.
+function throwBall(from, color) {
+  const jar = $("[data-jar]");
+  if (!jar || isCalm()) return null;
+  const a = from.getBoundingClientRect(), b = jar.getBoundingClientRect();
+  const dot = document.createElement("i");
+  dot.className = "flying-ball";
+  dot.style.setProperty("--role", color || "#ffc93c");
+  document.body.append(dot);
+  const [x1, y1] = [a.left + a.width / 2, a.top], [x2, y2] = [b.left + b.width / 2, b.top + b.height * 0.4];
+  const peak = Math.min(y1, y2) - 120;
+  const path = Array.from({ length: 13 }, (_, i) => {
+    const t = i / 12;
+    const x = x1 + (x2 - x1) * t;
+    const y = (1 - t) ** 2 * y1 + 2 * t * (1 - t) * peak + t * t * y2;
+    return { transform: `translate(${x}px, ${y}px) scale(${1.2 - t * 0.5})` };
+  });
+  return dot.animate(path, { duration: 650, easing: "ease-in" }).finished.then(() => {
+    dot.remove();
+    jar.animate([{ transform: "none" }, { transform: "scale(1.05)" }, { transform: "none" }], 260);
+  });
+}
+
+// Only for rare moments: a finished day or a brand new week.
+function party() {
+  if (isCalm()) return;
+  const colors = ["#ffc93c", "#ff6b4f", "#4a83ff", "#2fd39a", "#ff62a5"];
+  for (let i = 0; i < 24; i++) {
+    const bit = document.createElement("i");
+    bit.className = "flying-ball";
+    bit.style.setProperty("--role", colors[i % colors.length]);
+    document.body.append(bit);
+    const x = innerWidth / 2, y = innerHeight * 0.45, angle = Math.random() * Math.PI * 2, far = 120 + Math.random() * 320;
+    const size = 0.25 + Math.random() * 0.5;
+    bit.animate([
+      { transform: `translate(${x}px, ${y}px) scale(${size})` },
+      { transform: `translate(${x + Math.cos(angle) * far}px, ${y + Math.sin(angle) * far - 120}px) scale(${size})`, offset: 0.45 },
+      { transform: `translate(${x + Math.cos(angle) * far * 1.2}px, ${innerHeight + 60}px) scale(${size})` },
+    ], { duration: 1300 + Math.random() * 700, easing: "cubic-bezier(.2,.7,.6,1)" }).finished.then(() => bit.remove());
+  }
+}
+
+// --- The guide: counts down, then moves on by itself ---------------------------------
+
+const pad = (number) => String(number).padStart(2, "0");
+const pageTitle = document.title;
+let clock, checkedAt = Date.now();
+
+function startClock() {
+  clearInterval(clock);
+  const step = $("[data-guide] [data-step]");
+  if (!step) return;
+  const reminder = $("[data-remind]", step);
+  if (reminder) reminder.hidden = !("Notification" in window) || Notification.permission !== "default";
+  const ends = Date.now() + Number(step.dataset.seconds) * 1000;
+  clock = setInterval(() => tick(step, ends), 1000);
+  tick(step, ends);
+}
+
+function tick(step, ends) {
+  const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
+  const box = $(".clock", step);
+  const hours = Math.floor(left / 3600);
+  const text = hours ? `${hours}h ${pad(Math.floor(left / 60) % 60)}m` : `${Math.floor(left / 60)}:${pad(left % 60)}`;
+  const label = $("[data-left]", step);
+  if (label) label.textContent = text;
+  document.title = label && left ? `${text} · ${$("h1", step).textContent}` : pageTitle;
+  if (box) {
+    $(".meter i", box).style.setProperty("--left", Math.min(1, left / Number(box.dataset.total)));
+    $("[data-clock-text]", box).textContent = left ? "Only this. I've got the rest." : "Time's up. Did you finish?";
+    if (!left && !step.classList.contains("is-over")) {
+      step.classList.add("is-over");
+      call("Time's up", `Did you finish “${$("h1", step).textContent}”?`);
+    }
+  }
+  // Work in progress waits for an answer. Everything else moves on, and late work is moved.
+  const stale = Date.now() - checkedAt > 5 * 60000;
+  if ((!left && !box) || (stale && !document.hidden)) moveOn();
+}
+
+async function moveOn() {
+  if (Date.now() - checkedAt < 20000 || $("[popover]:popover-open")) return;
+  checkedAt = Date.now();
+  const before = $("[data-step]")?.dataset.step;
+  try {
+    const response = await fetch(location.pathname);
+    if (!response.ok || new URL(response.url).pathname !== location.pathname) return;
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    const next = $("[data-step]", page);
+    swap(page);
+    if (next && next.dataset.step !== before) call($("h1", next).textContent, $(".lead", next)?.textContent || "");
+  } catch { /* offline: try again on the next tick */ }
+}
+
+// A buzz, and a notification if the person asked for them and is on another tab.
+function call(title, body) {
+  buzz([60, 60, 60]);
+  if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+    const note = new Notification(title, { body, icon: "/static/icon.svg", tag: "juggle" });
+    note.onclick = () => { window.focus(); note.close(); };
+  }
+}
+
+document.addEventListener("visibilitychange", () => { if (!document.hidden && $("[data-guide]")) moveOn(); });
+
+// A routine shows one small step at a time.
+function startWalk() {
+  const list = $("[data-walk]");
+  if (!list || list.dataset.ready) return;
+  list.dataset.ready = "1";
+  const items = $$("li", list), next = $("[data-walk-next]"), end = $("[data-walk-end]");
+  let at = 0;
+  const show = () => {
+    items.forEach((item, i) => { item.hidden = i !== at; });
+    next.hidden = at === items.length - 1;
+    end.hidden = !next.hidden;
+  };
+  next.addEventListener("click", () => { at += 1; show(); });
+  show();
+}
+
+document.addEventListener("click", async (event) => {
+  if (event.target.closest("[data-remind]")) {
+    await Notification.requestPermission();
+    startClock();
+  }
+  if (event.target.closest("[data-scene]")) cheer();
+
+  // Steppers: big minus and plus instead of typing
+  const nudge = event.target.closest("[data-nudge]");
+  if (nudge) {
+    const input = $("input", nudge.parentElement);
+    const low = input.min === "" ? -Infinity : Number(input.min), high = input.max === "" ? Infinity : Number(input.max);
+    const step = Number(input.dataset.step || 1) * Number(nudge.dataset.nudge);
+    input.value = Math.max(low, Math.min(high, (Number(input.value) || 0) + step));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  // Ready-made answers fill in a text box
+  const phrase = event.target.closest("[data-phrase]");
+  if (phrase) {
+    const box = document.getElementById(phrase.dataset.for);
+    box.value = box.tagName === "TEXTAREA" && box.value.trim() ? `${box.value.trim()} ${phrase.dataset.phrase}.` : phrase.dataset.phrase;
+    $$(`[data-for="${phrase.dataset.for}"]`).forEach((item) => item.setAttribute("aria-pressed", String(item === phrase)));
+  }
+
+  // "How much time did you lose?" fills both time fields
+  const lost = event.target.closest("[data-lost]");
+  if (lost) {
+    const now = Number(lost.parentElement.dataset.now);
+    const clock = (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+    const minutes = Number(lost.dataset.lost);
+    $("#start_time").value = minutes ? clock(now) : "";
+    $("#end_time").value = minutes ? clock(Math.min(now + minutes, 1439)) : "";
+    $$("[data-lost]").forEach((item) => item.setAttribute("aria-pressed", String(item === lost)));
+  }
+});
+
+// --- Dollop's world: colour, hat and balls follow the roles ---------------------------
+
+function showWorld(roles) { // [[color, icon], ...], the last one is the role in use
+  const world = $("[data-world]"), scene = $("[data-scene]");
+  if (!world) return;
+  const [color, hat] = roles.at(-1) || ["#3f8ae0", "none"];
+  world.style.setProperty("--role", color);
+  const old = $(".hat", scene), href = `${old.getAttribute("href").split("#")[0]}#${hat}`;
+  if (old.getAttribute("href") !== href) {
+    const fresh = old.cloneNode(); // a new element plays the "hat drops on" animation
+    fresh.setAttribute("href", href);
+    old.replaceWith(fresh);
+  }
+  const shown = roles.slice(0, 6);
+  $(".orbit", scene).replaceChildren(...shown.map(([tint, icon], i) => {
+    const ball = document.createElement("i");
+    ball.style.cssText = `--role: ${tint}; --i: ${i}; --n: ${shown.length}`;
+    ball.innerHTML = `<svg class="icon"><use href="${scene.dataset.icons}#${icon}"/></svg>`;
+    return ball;
+  }));
+}
+
+// Dollop looks at the pointer.
+document.addEventListener("pointermove", (event) => {
+  const eyes = $("[data-scene] .eyes");
+  if (!eyes || isCalm()) return;
+  const box = eyes.getBoundingClientRect();
+  const x = event.clientX - box.left - box.width / 2, y = event.clientY - box.top;
+  const far = Math.max(Math.hypot(x, y), 60);
+  eyes.style.setProperty("--look-x", `${(x / far) * 5}px`);
+  eyes.style.setProperty("--look-y", `${(y / far) * 4}px`);
+}, { passive: true });
+
+// The trail opens at the stop for right now.
+function findPlace() {
+  const trail = $(".trail"), here = $(".is-here", trail || undefined);
+  if (trail && here) trail.scrollLeft = here.offsetLeft - (trail.clientWidth - here.clientWidth) / 2;
+}
+
+let tapped = []; // role boxes in the order they were tapped
+
+function countRoles() {
+  const picker = $("[data-picker]");
+  if (!picker) return;
+  const picked = $$("input:checked", picker);
+  tapped = [...tapped.filter((box) => box.checked), ...picked.filter((box) => !tapped.includes(box))];
+  showWorld([...JSON.parse(picker.dataset.picker || "[]"), ...tapped.map((box) => [box.dataset.color, box.dataset.icon])]);
+  const total = $("[data-total]");
+  if (!total) return;
+  const free = Number(total.dataset.total);
+  const hours = picked.reduce((sum, box) => sum + Number(box.dataset.hours), 0);
+  total.classList.toggle("is-over", hours > free);
+  $("[data-level]", total).style.setProperty("--level", Math.min(hours / free, 1));
+  $("[data-verdict]", total).textContent = !picked.length ? "Pick one or more"
+    : hours > free ? `${hours - free} hours too many` : `${hours} of ${free} free hours used`;
+}
+
+document.addEventListener("change", (event) => {
+  if (event.target.closest("[data-picker]")) {
+    countRoles();
+    if (event.target.checked) buzz(10);
+  }
+  if (event.target.closest("[data-auto]")) event.target.form.requestSubmit();
+});
+
+// --- Setup questions: one at a time -------------------------------------------------------
+
+function startQuiz() {
+  const quiz = $("[data-quiz]");
+  if (!quiz || quiz.dataset.ready) return;
+  quiz.dataset.ready = "1";
+  const cards = $$("[data-question]", quiz).filter((card) => {
+    card.hidden = Boolean($("[data-known]", card)); // the browser already answered it
+    return !card.hidden;
+  });
+  const [back, next] = [$("[data-back]", quiz), $("[data-next]", quiz)];
+  let at = Math.max(0, cards.findIndex((card) => $(".error", card)));
+  const show = (move = 0) => {
+    at += move;
+    cards.forEach((card, i) => { card.hidden = i !== at; });
+    back.hidden = at === 0;
+    next.hidden = at === cards.length - 1;
+    $("[data-build]", quiz).classList.toggle("go", at === cards.length - 1);
+    $("[data-build]", quiz).textContent = at === cards.length - 1 ? "I'm ready" : "Guess the rest for me";
+    $("[data-road]", quiz).style.setProperty("--done", at / Math.max(1, cards.length - 1));
+    $("[data-road]", quiz).setAttribute("aria-valuenow", at + 1);
+    const roles = cards.slice(0, at + 1).filter((card) => card.dataset.color);
+    const seen = new Map(roles.map((card) => [card.dataset.color, card.dataset.icon]));
+    showWorld([...seen]); // one more ball for each role
+    if (move) $("legend, label", cards[at])?.scrollIntoView({ block: "nearest" });
+  };
+  const forward = () => {
+    const wrong = $$("input, select", cards[at]).find((field) => !field.checkValidity());
+    if (wrong) return wrong.reportValidity();
+    if (at < cards.length - 1) show(1);
+  };
+  next.addEventListener("click", forward);
+  back.addEventListener("click", () => show(-1));
+  quiz.addEventListener("click", (event) => {
+    // A tap on an answer moves on. Arrow keys only choose, so keyboards keep control.
+    if (event.target.matches("input[type=radio]") && event.detail) setTimeout(forward, 260);
+  });
+  quiz.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target.matches("input") && at < cards.length - 1) {
+      event.preventDefault();
+      forward();
+    }
+  });
+  quiz.classList.add("is-quiz");
+  show();
+}
+
+// --- Week on a phone: one day at a time ---------------------------------------------------
+
+document.addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-day-tab]");
+  if (!tab) return;
+  $$("[data-day-tab]").forEach((item) => item.setAttribute("aria-pressed", String(item === tab)));
+  $$(".day").forEach((day) => day.classList.toggle("is-open", day.id === tab.dataset.dayTab));
+});
+
+// --- Runs on load and after every swap ----------------------------------------------------
+
+function prepare() {
+  startClock();
+  startWalk();
+  findPlace();
+  startQuiz();
+  countRoles();
+}
+
+const timezone = $("select[data-timezone]");
+if (timezone && timezone.value === "UTC") {
+  const local = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if ([...timezone.options].some((option) => option.value === local)) {
+    timezone.value = local;
+    timezone.dataset.known = "";
+  }
+}
+
+// Following the device: the first tap should always change something.
+const themeSwitch = $("[data-theme-switch]");
+if (themeSwitch && root.dataset.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches) {
+  themeSwitch.value = "light";
+  const picture = $("use", themeSwitch);
+  picture.setAttribute("href", picture.getAttribute("href").replace("#moon", "#sun"));
+}
+
+root.classList.add("js");
+prepare();
+if ($("[data-party]")) party();

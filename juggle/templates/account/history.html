@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}What I did{% endblock %}
+{% block content %}
+{{ ui.back(url_for("account.me"), "Me") }}<h1>What I did</h1>
+{% if page.items %}<ul class="card rows">{% for entry in page.items %}<li><span class="grow"><strong>{{ entry.action|capitalize }}</strong> {{ entry.subject }}</span><small class="muted">{{ entry.created_at|show }} UTC</small></li>{% endfor %}</ul>{% else %}{{ ui.empty("Nothing yet.") }}{% endif %}{{ ui.pager(page, "account.history") }}
+{% endblock %}

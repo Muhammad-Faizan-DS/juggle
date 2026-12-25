@@ -1,0 +1,21 @@
+{# Needs: days, grid, today, version, latest. Phones show one day at a time. #}
+{% set hour_height = 46 %}
+{% set open_day = today if today in days else days[0] %}
+<div class="day-tabs" role="group" aria-label="Day">{% for day in days %}<button type="button" data-day-tab="day-{{ day }}" aria-pressed="{{ 'true' if day == open_day else 'false' }}">{{ day.strftime("%a")[:2] }}<b>{{ day.day }}</b></button>{% endfor %}</div>
+<div class="timetable" style="--height: {{ (grid.last - grid.first) * hour_height }}px; --hour: {{ hour_height }}px">
+  <div class="hours" aria-hidden="true">{% for hour in range(grid.first, grid.last) %}<span>{{ hour }}</span>{% endfor %}</div>
+  {% for day in days %}
+  <section class="day{{ ' today' if day == today }}{{ ' is-open' if day == open_day }}" id="day-{{ day }}">
+    <h3>{{ day.strftime("%a") }} <span>{{ day.day }}</span></h3>
+    <div class="slots">
+    {% for block in grid.by_day.get(day, []) %}
+      <button type="button" class="block {{ block.kind }} {{ block.status }}{{ ' short' if block.minutes < 45 }}" popovertarget="block-{{ block.id }}"
+        style="--role: {{ block.user_role.color if block.user_role else '#7a7f92' }}; top: {{ (block.start_minute - grid.first * 60) / grid.minutes * 100 }}%; height: {{ block.minutes / grid.minutes * 100 }}%">
+        {{ ui.icon("check" if block.status == "done" else block.user_role|role_icon if block.user_role else "star") }}<span><strong>{{ block.title }}</strong><small>{{ block.start_minute|clock }}–{{ block.end_minute|clock }}</small></span>
+      </button>
+      {{ ui.block_sheet("block-" ~ block.id, block, today, request.path, version.id == latest.id) }}
+    {% else %}{% if day >= plan.starts_on %}<p class="none">{{ ui.dollop("sleep") }}Free</p>{% endif %}{% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+</div>

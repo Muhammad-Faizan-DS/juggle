@@ -1,0 +1,48 @@
+{% import "macros.html" as ui with context %}
+<!doctype html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}{% endblock %} · Juggle</title>
+  <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/poppins-600.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+{% macro tab(endpoint, label, glyph, tone, prefixes) %}
+<a href="{{ url_for(endpoint) }}" class="{{ tone }}"{% if request.endpoint and request.endpoint.startswith(prefixes) %} aria-current="page"{% endif %}><span class="badge-icon">{{ ui.icon(glyph) }}</span><span class="label">{{ label }}</span></a>
+{% endmacro %}
+<body class="{{ 'app' if current_user else 'public' }}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="{{ url_for('plans.home') }}"><img src="{{ url_for('static', filename='icon.svg') }}" alt=""><span>Juggle</span></a>
+{% if current_user %}
+<nav class="dock" aria-label="Main">
+  {{ tab("plans.today", "Now", "play", "mint", ("plans.today", "plans.day_changed")) }}
+  {{ tab("plans.week_now", "Week", "week", "sky", ("plans.week", "plans.review")) }}
+  {{ tab("content.current", "Posts", "horn", "coral", ("content.",)) }}
+  {{ tab("manage.hub", "My setup", "sliders", "lilac", ("manage.", "onboarding.")) }}
+  {{ tab("account.me", "Me", "me", "pink", ("account.", "teams.")) }}
+</nav>
+{% endif %}
+  <div class="row">
+  <form method="post" action="{{ url_for('account.theme') }}" class="inline">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path if request.method == 'GET' else url_for('plans.home') }}">
+  <button class="plain-button" name="theme" value="{{ 'light' if theme == 'dark' else 'dark' }}" data-theme-switch aria-label="Switch between light and dark">{{ ui.icon("sun" if theme == "dark" else "moon") }}</button></form>
+  {% if current_user %}
+  <a class="plain-button" href="{{ url_for('account.notifications') }}" aria-label="Messages{% if unread_count %}, {{ unread_count }} new{% endif %}">{{ ui.icon("bell") }}{% if unread_count %}<b class="badge">{{ unread_count }}</b>{% endif %}</a>
+  <a class="who" href="{{ url_for('account.me') }}"><span class="avatar">{% for part in current_user.name.split()[:2] %}{{ part[0]|upper }}{% endfor %}</span><span class="label">{{ current_user.name }}</span></a>
+  {% else %}<a class="button" href="{{ url_for('auth.login') }}">Log in</a>{% endif %}
+  </div>
+</header>
+{% set path = request.endpoint or "" %}
+<main id="main" class="{{ 'sky' if path.startswith(('plans.week', 'plans.review')) else 'coral' if path.startswith('content.') else 'lilac' if path.startswith(('manage.', 'onboarding.')) else 'pink' if path.startswith(('account.', 'teams.')) else 'mint' }}">
+  <div class="flashes" data-region="flashes">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+  <p class="flash {{ category }}" role="status"{% if category == "party" %} data-party{% endif %}>{{ ui.dollop("oops" if category == "error" else "cheer") }}<span>{{ message }}</span></p>
+  {% endfor %}
+  </div>
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

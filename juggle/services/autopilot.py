@@ -1,0 +1,154 @@
+"""Keeps the plan going without asking the person to plan.
+
+It builds each new week, moves missed work to a free spot, refits the plan when
+something changes, and times the work that is happening now.
+"""
+from datetime import timedelta
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from ..extensions import db
+from ..models import Plan, TimeEntry, UserRolePack
+from . import content_service, plan_service
+from .clock import format_minute, monday_of, to_minutes
+
+TOO_LATE = 15  # with fewer minutes left than this, unstarted work moves on
+SHORTEST_START = 5
+DAY_END = 24 * 60
+
+
+def follow(user, now):
+    """Bring this week's plan up to date. Returns (version, message or None)."""
+    try:
+        return catch_up(user, now)
+    except IntegrityError:  # another open tab did it a moment earlier
+        db.session.rollback()
+        return plan_service.current_version(
+            plan_service.get_plan(user, monday_of(now.date()))
+        ), None
+
+
+def catch_up(user, now):
+    monday = monday_of(now.date())
+    version = plan_service.current_version(plan_service.get_plan(user, monday))
+    if version is None:
+        if not user.life_roles:
+            return None, None
+        content_service.fill_week(user, monday)
+        return plan_service.generate_plan(user, monday), None
+    missed = [block for block in plan_service.version_blocks(version) if is_missed(block, now)]
+    if not missed:
+        return version, None
+    return move(user, missed, now, "Moved work that was missed")
+
+
+def is_missed(block, now):
+    if block.kind != "work" or block.status != "planned":
+        return False
+    if block.day != now.date():
+        return block.day < now.date()
+    left = block.end_minute - to_minutes(now)
+    return block.started_at is None and left < min(TOO_LATE, block.minutes)
+
+
+def move(user, blocks, now, reason, unavailable=()):
+    """Take blocks out of their place and let the planner find new ones."""
+    titles = {(block.user_role_id, block.title) for block in blocks}
+    for block in blocks:
+        block.status, block.started_at = "missed", None
+    db.session.flush()
+    version = plan_service.generate_plan(
+        user, monday_of(now.date()), reason=reason, unavailable=unavailable
+    )
+    return version, describe_move(titles, version, now)
+
+
+def describe_move(titles, version, now):
+    if len(titles) > 1:
+        return f"I moved {len(titles)} things you missed to later."
+    role_id, title = next(iter(titles))
+    here = (now.date(), to_minutes(now))
+    for block in plan_service.version_blocks(version):
+        same = (block.user_role_id, block.title) == (role_id, title)
+        if same and block.status == "planned" and (block.day, block.start_minute) >= here:
+            day = "today" if block.day == now.date() else f"{block.day:%A}"
+            return f"“{title}” is now {day} at {format_minute(block.start_minute)}."
+    return f"“{title}” does not fit this week, so I let it go for now."
+
+
+def refresh(user, now, reason):
+    """Something in the setup changed, so refit this week and later weeks."""
+    content_service.fill_week(user, monday_of(now.date()))
+    plans = db.session.scalars(
+        select(Plan).where(Plan.user_id == user.id, Plan.week_start >= monday_of(now.date()))
+        .order_by(Plan.week_start)
+    ).all()
+    for plan in plans:
+        plan_service.generate_plan(user, plan.week_start, reason=reason)
+
+
+# --- The work happening now ----------------------------------------------------------
+
+
+def start(block, now, minutes):
+    """Start a block now, early or late. Returns False if something else is about to begin."""
+    minute = to_minutes(now)
+    later = [
+        other.start_minute for other in plan_service.version_blocks(block.plan_version, block.day)
+        if other.id != block.id and other.status == "planned" and other.start_minute > minute
+    ]
+    end = min([minute + minutes, DAY_END, *later])
+    if end - minute < min(SHORTEST_START, minutes):
+        return False
+    block.start_minute, block.end_minute, block.started_at = minute, end, now
+    db.session.commit()
+    return True
+
+
+def extend(block, now, minutes):
+    block.end_minute = min(DAY_END, max(block.end_minute, to_minutes(now)) + minutes)
+    db.session.commit()
+
+
+def finish(block, now):
+    """Log the time really spent when the block was timed."""
+    if block.started_at and block.day == now.date():
+        block.end_minute = max(block.start_minute + 1, min(block.end_minute, to_minutes(now)))
+    plan_service.set_block_status(block, "done")
+
+
+# --- What is left --------------------------------------------------------------------
+
+
+def task_to_confirm(blocks, today, still_open):
+    """A task worked on today with no time booked after it. Only the person knows if it is done."""
+    booked = {b.task_id for b in blocks if b.status == "planned" and b.day >= today}
+    for block in blocks:
+        task = block.task
+        if (
+            block.day == today and block.status == "done" and task and task.status == "open"
+            and not task.recurrence and task.id not in booked and task.id not in still_open
+        ):
+            return task
+    return None
+
+
+def add_time(user, task, now, minutes=60):
+    """The task needs longer than expected, so ask the planner for more."""
+    spent = sum(entry.minutes for entry in task.time_entries)
+    task.estimated_minutes = max(task.estimated_minutes, spent) + minutes
+    refresh(user, now, f"More time for {task.title}")
+
+
+def streak(user, today):
+    """Days in a row with finished work. Today only counts once something is done."""
+    days = set(db.session.scalars(
+        select(TimeEntry.spent_on).join(UserRolePack).where(UserRolePack.user_id == user.id)
+    ))
+    day = today if today in days else today - timedelta(days=1)
+    count = 0
+    while day in days:
+        count += 1
+        day -= timedelta(days=1)
+    return count

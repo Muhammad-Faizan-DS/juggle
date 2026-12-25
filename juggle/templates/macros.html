@@ -1,0 +1,142 @@
+{# --- Drawing ------------------------------------------------------------- #}
+{% macro icon(name) %}<svg class="icon" aria-hidden="true"><use href="{{ url_for('static', filename='icons.svg') }}#{{ name }}"/></svg>{% endmacro %}
+
+{# An outlined sticker with an icon in it. #}
+{% macro pebble(name, color="", size="") %}<span class="pebble {{ size }}"{% if color %} style="--role: {{ color }}"{% endif %}>{{ icon(name) }}</span>{% endmacro %}
+
+{# Dollop, the juggler. #}
+{% macro dollop(mood="happy", hat="") %}
+<svg class="dollop {{ mood }}" viewBox="0 0 120 130" aria-hidden="true">
+  <ellipse cx="60" cy="121" rx="42" ry="6" class="shade"/>
+  <path class="skin" d="M57 8c15 2 13 16 10 23 22 5 37 30 37 56 0 25-18 33-44 33s-44-8-44-33c0-26 13-46 33-53 12-4 15-15 8-26z"/>
+  <path class="light" d="M31 60c4-10 11-16 20-20"/>
+  <circle cx="14" cy="{{ 52 if mood == 'cheer' else 84 }}" r="11" class="skin"/><circle cx="106" cy="{{ 52 if mood in ('cheer', 'wave') else 84 }}" r="11" class="skin"/>
+  <ellipse cx="33" cy="83" rx="7" ry="4.5" class="cheek"/><ellipse cx="87" cy="83" rx="7" ry="4.5" class="cheek"/>
+  {% if mood == "sleep" %}<path class="line" d="M39 74c3 3 8 3 11 0M70 74c3 3 8 3 11 0M55 86c3 2 7 2 10 0"/>
+  {% else %}<g class="eyes"><circle cx="45" cy="72" r="5.5" class="eye"/><circle cx="75" cy="72" r="5.5" class="eye"/><circle cx="47" cy="70" r="1.7" class="spark"/><circle cx="77" cy="70" r="1.7" class="spark"/></g>
+  {% if mood == "cheer" %}<path class="mouth" d="M49 82h22c0 16-22 16-22 0z"/>{% elif mood == "oops" %}<path class="line" d="M52 90c4-6 12-6 16 0"/>{% else %}<path class="line" d="M50 83c5 7 15 7 20 0"/>{% endif %}{% endif %}
+  {% if hat is not none and hat is not sameas "" %}<use class="hat" href="{{ url_for('static', filename='hats.svg') }}#{{ hat }}"/>{% endif %}
+</svg>
+{% endmacro %}
+
+{% macro face(level) %}
+{% set mouths = ["M21 42c5-9 17-9 22 0", "M23 40c4-4 14-4 18 0", "M23 39h18", "M21 37c5 7 17 7 22 0", "M19 35h26c0 17-26 17-26 0z"] %}
+<svg class="face face-{{ level }}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" class="head"/>
+{% if level == 1 %}<path class="line" d="M17 26c3 3 7 3 10 0M37 26c3 3 7 3 10 0"/>{% else %}<circle cx="22" cy="26" r="3.5" class="eye"/><circle cx="42" cy="26" r="3.5" class="eye"/>{% endif %}
+<path class="{{ 'mouth' if level == 5 else 'line' }}" d="{{ mouths[level - 1] }}"/></svg>
+{% endmacro %}
+
+{# Dollop's world. Its colour and hat belong to the role in use, the sky to the time of day.
+   `balls` is a list of (color, icon): one for each thing left. Call it with the speech inside. #}
+{% macro world(color="#3f8ae0", hat="none", balls=[], mood="happy", minute=720, small=False) %}
+{% set sky = "night" if minute < 300 or minute >= 1230 else "morning" if minute < 600 else "evening" if minute >= 1020 else "day" %}
+<div class="world is-{{ sky }}{{ ' small' if small }}" data-region="world" data-world style="--role: {{ color }}; --at: {{ 0.8 if sky == 'night' else ((minute - 300) / 930)|round(3) }}">
+  <div class="sky" aria-hidden="true"><i class="sun"></i>
+    {% if sky == "night" %}{% for x, y in [(8, 14), (22, 7), (37, 20), (52, 9), (61, 30), (70, 13), (95, 36), (88, 8)] %}<i class="star" style="left: {{ x }}%; top: {{ y }}%"></i>{% endfor %}
+    {% else %}<svg class="cloud" viewBox="0 0 120 56"><path d="M22 52a18 18 0 0 1 1-36 26 26 0 0 1 48-6 20 20 0 0 1 27 14 14 14 0 0 1 0 28z"/></svg><svg class="cloud two" viewBox="0 0 120 56"><path d="M22 52a18 18 0 0 1 1-36 26 26 0 0 1 48-6 20 20 0 0 1 27 14 14 14 0 0 1 0 28z"/></svg>{% endif %}
+    <svg class="land" viewBox="0 0 1200 220" preserveAspectRatio="none"><path class="far" d="M-9 120C120 40 260 20 420 80s260 60 420 0 280-50 380 10v140H-9z"/><path class="near" d="M-9 170c180-60 380-50 560-10s420 40 670-30v110H-9z"/></svg>
+    <svg class="trees" viewBox="0 0 150 130"><path d="M42 84v40M108 66v58"/><circle cx="42" cy="58" r="32"/><circle cx="108" cy="40" r="36"/></svg></div>
+  {% if caller %}<div class="speech">{{ caller() }}</div>{% endif %}
+  <div class="scene" data-scene data-icons="{{ url_for('static', filename='icons.svg') }}" aria-hidden="true"><div class="orbit">
+  {%- for tint, glyph in balls[:6] %}<i style="--role: {{ tint }}; --i: {{ loop.index0 }}; --n: {{ loop.length }}">{{ icon(glyph) }}</i>{% endfor -%}
+  </div>{{ dollop(mood, hat or "none") }}</div>
+</div>
+{% endmacro %}
+
+{# --- Forms ----------------------------------------------------------------- #}
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro notes(f) %}
+{% if f.description %}<small class="muted">{{ f.description }}</small>{% endif %}
+{% for error in f.errors %}<small class="error" role="alert">{{ error }}</small>{% endfor %}
+{% endmacro %}
+
+{# Short lists become tappable chips. Long ones stay a normal dropdown. #}
+{% macro chips(f) %}
+<div class="chips">
+{% for choice in f.iter_choices() %}{% if choice.value not in ("", None) or not f.flags.required %}
+  <label class="chip"><input type="radio" name="{{ f.name }}" value="{{ choice.value if choice.value is not none else '' }}"{% if choice.selected %} checked{% endif %}{% if f.flags.required %} required{% endif %}>
+  <span>{% if choice.label in role_looks %}{{ pebble(role_looks[choice.label][0], role_looks[choice.label][1], "tiny") }}{% elif choice.label in OPTION_ICONS %}{{ icon(OPTION_ICONS[choice.label]) }}{% endif %}{{ choice.label }}</span></label>
+{% endif %}{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro stepper(f) %}
+{% set words = f.label.text|lower %}
+<div class="stepper">
+  <button type="button" class="round" data-nudge="-1" aria-label="Less">−</button>
+  {{ f(**{"data-step": 5 if "minute" in words else 10 if "%" in words else 1, "inputmode": "numeric"}) }}
+  <button type="button" class="round" data-nudge="1" aria-label="More">+</button>
+</div>
+{% endmacro %}
+
+{% macro field(f) %}
+{% if f.type == "BooleanField" %}
+<label class="field switch">{{ f() }}<i></i><span>{{ f.label.text }}{{ notes(f) }}</span></label>
+{% elif f.type == "SelectField" and f.choices is iterable and f.choices|length <= 8 %}
+<fieldset class="field"{% if f.errors %} aria-invalid="true"{% endif %}><legend>{{ f.label.text }}</legend>{{ chips(f) }}{{ notes(f) }}</fieldset>
+{% elif f.type == "IntegerField" %}
+<div class="field">{{ f.label }}{{ stepper(f) }}{{ notes(f) }}</div>
+{% else %}
+<div class="field">{{ f.label }}{{ f(**({"aria-invalid": "true"} if f.errors else {})) }}{{ notes(f) }}</div>
+{% endif %}
+{% endmacro %}
+
+{% macro all_fields(form) %}
+{{ form.hidden_tag() }}
+{% for f in form if f.type != "CSRFTokenField" %}{{ field(f) }}{% endfor %}
+{% endmacro %}
+
+{# `live` updates the page in place. "catch" also throws a ball at the progress card. #}
+{% macro post_button(url, label, style="", next=None, name=None, live="", color="", block="", glyph="") %}
+<form method="post" action="{{ url }}" class="inline"{% if live %} data-live="{{ live }}"{% endif %}{% if color %} data-color="{{ color }}"{% endif %}{% if block %} data-block="{{ block }}"{% endif %}>
+  {{ csrf() }}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <button class="{{ style }}"{% if name %} aria-label="{{ name }}"{% endif %}>{% if glyph %}{{ icon(glyph) }}{% endif %}{{ label }}</button>
+</form>
+{% endmacro %}
+
+{# --- Sheets: slide up from the bottom, close with a tap outside ------------ #}
+{% macro confirm(id, label, question, url, yes, style="quiet", next=None, glyph="") %}
+<button type="button" class="{{ style }}" popovertarget="{{ id }}"{% if not label %} aria-label="{{ question }}"{% endif %}>{% if glyph %}{{ icon(glyph) }}{% endif %}{{ label }}</button>
+<div popover id="{{ id }}" class="sheet">{{ dollop("oops") }}<h2>{{ question }}</h2>
+<div class="row center"><button type="button" class="quiet" popovertarget="{{ id }}" popovertargetaction="hide">Keep it</button>{{ post_button(url, yes, "danger", next=next) }}</div></div>
+{% endmacro %}
+
+{# What a block is, and the only two answers it needs. #}
+{% macro block_sheet(id, block, today, next, latest=True) %}
+{% set color = block.user_role.color if block.user_role else "#7a7f92" %}
+<div popover id="{{ id }}" class="sheet" style="--role: {{ color }}">
+  {{ pebble(block.user_role|role_icon if block.user_role else "star", color, "big") }}
+  <h2>{{ block.title }}</h2>
+  <p>{{ block.day.strftime("%A") }}, {{ block.start_minute|clock }} to {{ block.end_minute|clock }}{% if block.user_role %} · {{ block.user_role.name }}{% endif %}</p>
+  {% if block.kind == "work" and latest and block.day <= today %}<div class="row center">
+    {% if block.status == "planned" %}
+    {{ post_button(url_for("plans.update_block", block_id=block.id, status="missed"), "Skip it", "quiet", next=next, live="yes", name="Skip " ~ block.title) }}
+    {{ post_button(url_for("plans.update_block", block_id=block.id, status="done"), "Done", "go", next=next, live="catch", color=color, glyph="check", name="Mark " ~ block.title ~ " done") }}
+    {% elif block.status == "missed" %}{{ post_button(url_for("plans.update_block", block_id=block.id, status="done"), "I did do this", "go", next=next, live="catch", color=color, glyph="check") }}
+    {% else %}{{ post_button(url_for("plans.update_block", block_id=block.id, status="planned"), "Undo", "quiet", next=next, live="yes", name="Undo " ~ block.title) }}{% endif %}
+  </div>{% elif block.kind == "work" and latest %}<p class="muted">You can finish this one on {{ block.day.strftime("%A") }}.</p>{% endif %}
+</div>
+{% endmacro %}
+
+{# --- Pieces ------------------------------------------------------------------ #}
+{# One bar shared by all roles. `parts` is a list of (color, share from 0 to 1). #}
+{% macro load(parts, label, spill=False) %}
+<div class="load" role="img" aria-label="{{ label }}">{% for color, share in parts if share > 0 %}<i style="--role: {{ color }}; --share: {{ share|round(4) }}"></i>{% endfor %}{% if spill %}<b class="spill"></b>{% endif %}</div>
+{% endmacro %}
+
+{% macro empty(message, url=None, label=None, mood="happy") %}
+<div class="empty">{{ dollop(mood) }}<p>{{ message }}</p>{% if url %}<a class="button go" href="{{ url }}">{{ label }}</a>{% endif %}</div>
+{% endmacro %}
+
+{% macro back(url, label) %}<a class="back" href="{{ url }}">{{ icon("left") }}{{ label }}</a>{% endmacro %}
+
+{% macro pager(page, endpoint) %}
+{% if page.pages > 1 %}
+<nav class="row center" aria-label="Pages">
+  {% if page.has_prev %}<a class="button quiet" href="{{ url_for(endpoint, page=page.prev_num, **kwargs) }}">{{ icon("left") }}Newer</a>{% endif %}
+  <span class="muted">{{ page.page }} of {{ page.pages }}</span>
+  {% if page.has_next %}<a class="button quiet" href="{{ url_for(endpoint, page=page.next_num, **kwargs) }}">Older{{ icon("right") }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}

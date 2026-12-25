@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}My setup{% endblock %}
+{% set colors = {"Roles": "#d9562b", "Work": "#2f6fd6", "Time": "#3a9159", "Content": "#8b4cc2", "Admin": "#6b6280"} %}
+{% block content %}
+<div class="heading"><h1>My setup</h1><a class="button quiet" href="{{ url_for('onboarding.choose_roles') }}">{{ ui.icon("star") }}Change my roles</a></div>
+<section class="card add"><h2>Something new?</h2><p class="muted">Tell me once. I'll fit it into your plan.</p><div class="row">
+{% for slug, label in [("tasks", "Task"), ("commitments", "Class or shift"), ("routines", "Habit"), ("ideas", "Post idea")] %}<a class="button" href="{{ url_for('manage.create', slug=slug, next=url_for('manage.hub')) }}">{{ ui.icon(RESOURCE_ICONS[slug]) }}{{ label }}</a>{% endfor %}</div></section>
+{% for group, items in resource_groups.items() %}
+<section class="shelf"><h2>{{ group }}</h2><div class="tiles">{% for item in items %}<a class="tile" href="{{ url_for('manage.index', slug=item.slug) }}">{{ ui.pebble(RESOURCE_ICONS.get(item.slug, "sliders"), colors[group]) }}<strong>{{ item.plural }}</strong></a>{% endfor %}</div></section>
+{% endfor %}
+{% endblock %}

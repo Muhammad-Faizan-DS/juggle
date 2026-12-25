@@ -1,0 +1,12 @@
+.venv/
+.claude/
+__pycache__/
+.pytest_cache/
+instance/
+tests/
+pytest.ini
+.env
+.env.*
+*.pdf
+*.md
+*.db

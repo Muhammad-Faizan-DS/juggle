@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Me{% endblock %}
+{% block content %}
+<div class="heading"><h1>{{ current_user.name }}</h1></div>
+<div class="tiles">
+{% for endpoint, label, glyph, color in [("account.notifications", "Messages", "bell", "#d0386a"), ("account.settings", "My days", "sun", "#b8730a"), ("teams.index", "Teams", "people", "#2f6fd6"), ("account.history", "What I did", "list", "#3a9159"), ("account.export", "Take my data", "download", "#0f8499")] %}
+<a class="tile" href="{{ url_for(endpoint) }}">{{ ui.pebble(glyph, color) }}<strong>{{ label }}</strong>{% if endpoint == "account.notifications" and unread_count %}<b class="badge">{{ unread_count }}</b>{% endif %}</a>
+{% endfor %}</div>
+<form method="post" action="{{ url_for('account.theme') }}" class="card"><h2>Theme</h2>{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path }}">
+<div class="chips">{% for value, label, glyph in [("light", "Light", "sun"), ("dark", "Dark", "moon"), ("auto", "Same as my device", "sliders")] %}<button name="theme" value="{{ value }}" class="chip-button" aria-pressed="{{ 'true' if theme == value else 'false' }}">{{ ui.icon(glyph) }}{{ label }}</button>{% endfor %}</div></form>
+<section class="card js-only"><h2>Animation</h2><div class="chips">{% for value, label, glyph in [("on", "On", "play"), ("off", "Off", "pause"), ("auto", "Same as my device", "sliders")] %}<button type="button" data-motion="{{ value }}" class="chip-button" aria-pressed="false">{{ ui.icon(glyph) }}{{ label }}</button>{% endfor %}</div></section>
+{{ ui.post_button(url_for("auth.logout"), "Log out", "quiet", glyph="door") }}
+{% endblock %}

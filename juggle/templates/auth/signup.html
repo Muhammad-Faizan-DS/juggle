@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Sign up{% endblock %}
+{% block content %}
+<div class="narrow gate">{{ ui.dollop("cheer") }}<h1>I'll keep it safe for you</h1>
+<form method="post" class="card">{{ ui.all_fields(form) }}<button class="go wide">Start juggling</button></form>
+<p><a class="button quiet" href="{{ url_for('auth.login') }}">I have an account</a></p></div>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ organization.name }}{% endblock %}
+{% block content %}
+{% set manager = mine.role.can_manage_members %}
+{{ ui.back(url_for("teams.index"), "Teams") }}
+<div class="heading"><h1>{{ organization.name }}</h1>{% if manager %}<div class="row"><a class="button quiet" href="{{ url_for('teams.edit', organization_id=organization.id) }}">{{ ui.icon("pencil") }}Edit</a>
+{{ ui.confirm("delete-team", "Delete", "Delete this team for everyone?", url_for("teams.delete", organization_id=organization.id), "Delete team", glyph="trash") }}</div>{% endif %}</div>
+{% if organization.description %}<p>{{ organization.description }}</p>{% endif %}
+<ul class="card rows things">
+{% for member in members %}<li>{{ ui.pebble("me", "#2f6fd6") }}<div class="grow">{% if mine.role.can_view_plans and member.status == "active" %}<a class="name" href="{{ url_for('teams.member_plan', organization_id=organization.id, member_id=member.id) }}">{{ member.user.name }}</a>{% else %}<span class="name">{{ member.user.name }}</span>{% endif %}<small class="muted">{{ member.role.name }} · {{ member.status }}</small></div>
+{% if member.user_id != organization.owner_id and (manager or member.id == mine.id) %}{% set leaving = member.id == mine.id %}{{ ui.confirm("remove-" ~ member.id, "Leave" if leaving else "Remove", "Leave this team?" if leaving else "Remove " ~ member.user.name ~ "?", url_for("teams.remove_member", organization_id=organization.id, member_id=member.id), "Leave" if leaving else "Remove", "quiet small") }}{% endif %}</li>{% endfor %}</ul>
+{% if manager %}<div class="columns">
+<section class="card"><h2>Invite someone</h2><form method="post" action="{{ url_for('teams.invite', organization_id=organization.id) }}">{{ ui.all_fields(form) }}<button class="go">Send invitation</button></form></section>
+<section class="card"><h2>{{ members|length }} of {{ organization.subscription.seats }} seats used</h2><p class="muted">Changing plan is free in this version.</p>
+<form method="post" action="{{ url_for('teams.change_tier', organization_id=organization.id) }}">{{ ui.csrf() }}<div class="chips">{% for name, seats in tiers.items() %}<label class="chip"><input type="radio" name="tier" value="{{ name }}"{% if name == organization.subscription.tier %} checked{% endif %}><span>{{ name|capitalize }}: {{ seats }} seats</span></label>{% endfor %}</div><button class="quiet">Change plan</button></form></section></div>{% endif %}
+{% endblock %}

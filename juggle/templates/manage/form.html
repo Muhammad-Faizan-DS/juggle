@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ "Change" if item else "Add" }} {{ resource.singular }}{% endblock %}
+{% block content %}
+<div class="narrow">{{ ui.back(url_for("manage.index", slug=resource.slug), resource.plural) }}<h1>{{ "Change" if item else "New" }} {{ resource.singular }}</h1>
+{% if resource.help %}<p class="muted">{{ resource.help }}</p>{% endif %}
+<form method="post" class="card">{{ form.hidden_tag() }}
+{# What is needed comes first. The rest waits behind "More". #}
+{% set main, extra = [], [] %}
+{# Things with a sensible default are not worth asking about in a new record. #}
+{% set guessed = [] if item else ["status", "stage", "priority", "is_active", "production_minutes", "period", "current_value"] %}
+{% for f in form if f.type != "CSRFTokenField" %}{% set _ = (main if (f.flags.required or f.name == "due_date") and f.name not in guessed else extra).append(f) %}{% endfor %}
+{% for f in main %}{{ ui.field(f) }}{% endfor %}
+{% if extra %}<details class="more"{% if not main or extra|selectattr("errors")|list %} open{% endif %}><summary>More</summary>{% for f in extra %}{{ ui.field(f) }}{% endfor %}</details>{% endif %}
+<button class="go wide">Save</button></form></div>
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Your roles{% endblock %}
+{% block content %}
+{% set own = [] %}{% for role in custom %}{% set _ = own.append((role.color, "star")) %}{% endfor %}
+<form method="post">
+  {{ form.hidden_tag() }}
+  {% call ui.world("#3f8ae0", "none", own, "wave") %}<h1>What do you do?</h1><p class="lead">Tap everything that takes your time. You only do this once.</p>{% endcall %}
+  <div class="toys" data-picker='{{ own|tojson }}'>
+  {% for pack in packs %}
+    <label class="toy" style="--role: {{ pack.color }}" title="{{ pack.description }}">
+      <input type="checkbox" name="packs" value="{{ pack.id }}" data-color="{{ pack.color }}" data-icon="{{ pack|role_icon }}" data-hours="{{ pack.default_weekly_hours }}"{% if form.packs.data and pack.id in form.packs.data %} checked{% endif %}>
+      {{ ui.pebble(pack|role_icon, pack.color) }}<strong>{{ pack.name.split(" / ")[0] }}</strong>
+    </label>
+  {% endfor %}
+  {% for role in custom %}<a class="toy is-on" style="--role: {{ role.color }}" href="{{ url_for('onboarding.role_details', role_id=role.id) }}">{{ ui.pebble("star", role.color) }}<strong>{{ role.name }}</strong></a>{% endfor %}
+  <a class="toy make" href="{{ url_for('onboarding.custom_role') }}">{{ ui.pebble("plus", "#8a7f9b") }}<strong>Something else</strong></a>
+  </div>
+  {{ ui.notes(form.packs) }}
+  <button class="go huge">Continue{{ ui.icon("right") }}</button>
+</form>
+{% endblock %}
