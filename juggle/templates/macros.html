@@ -28,7 +28,7 @@
 
 {# Dollop's world. Its colour and hat belong to the role in use, the sky to the time of day.
    `balls` is a list of (color, icon): one for each thing left. Call it with the speech inside. #}
-{% macro world(color="#3f8ae0", hat="none", balls=[], mood="happy", minute=720, small=False) %}
+{% macro world(color="#3f8ae0", hat="none", balls=[], mood="happy", minute=720, small=False, jar=none) %}
 {% set sky = "night" if minute < 300 or minute >= 1230 else "morning" if minute < 600 else "evening" if minute >= 1020 else "day" %}
 <div class="world is-{{ sky }}{{ ' small' if small }}" data-region="world" data-world style="--role: {{ color }}; --at: {{ 0.8 if sky == 'night' else ((minute - 300) / 930)|round(3) }}">
   <div class="sky" aria-hidden="true"><i class="sun"></i>
@@ -36,11 +36,19 @@
     {% else %}<svg class="cloud" viewBox="0 0 120 56"><path d="M22 52a18 18 0 0 1 1-36 26 26 0 0 1 48-6 20 20 0 0 1 27 14 14 14 0 0 1 0 28z"/></svg><svg class="cloud two" viewBox="0 0 120 56"><path d="M22 52a18 18 0 0 1 1-36 26 26 0 0 1 48-6 20 20 0 0 1 27 14 14 14 0 0 1 0 28z"/></svg>{% endif %}
     <svg class="land" viewBox="0 0 1200 220" preserveAspectRatio="none"><path class="far" d="M-9 120C120 40 260 20 420 80s260 60 420 0 280-50 380 10v140H-9z"/><path class="near" d="M-9 170c180-60 380-50 560-10s420 40 670-30v110H-9z"/></svg>
     <svg class="trees" viewBox="0 0 150 130"><path d="M42 84v40M108 66v58"/><circle cx="42" cy="58" r="32"/><circle cx="108" cy="40" r="36"/></svg></div>
+  {% if jar and jar.total %}<div class="jar" data-caught="{{ jar.done|length }}" data-total-today="{{ jar.total }}"{% if not jar.left %} data-jar{% endif %}><span>{{ jar.done|length }} of {{ jar.total }}</span>
+  {%- for block in jar.done %}<i class="caught" style="--role: {{ block.user_role.color if block.user_role else '#7a7f92' }}">{{ icon("check") }}</i>{% endfor %}
+  {%- for block in jar.left %}<i{% if loop.first %} data-jar{% endif %}></i>{% endfor %}</div>{% endif %}
   {% if caller %}<div class="speech">{{ caller() }}</div>{% endif %}
-  <div class="scene" data-scene data-icons="{{ url_for('static', filename='icons.svg') }}" aria-hidden="true"><div class="orbit">
+  <div class="scene trick-{{ score.level if score else 2 }}" data-scene data-icons="{{ url_for('static', filename='icons.svg') }}" aria-hidden="true"><div class="orbit">
   {%- for tint, glyph in balls[:6] %}<i style="--role: {{ tint }}; --i: {{ loop.index0 }}; --n: {{ loop.length }}">{{ icon(glyph) }}</i>{% endfor -%}
   </div>{{ dollop(mood, hat or "none") }}</div>
 </div>
+{% endmacro %}
+
+{# Monday to Sunday as balls. A filled one is a day with finished work. #}
+{% macro week_balls(week, today) %}
+<ol class="week-balls">{% for day, worked in week %}<li class="{{ 'caught' if worked }}{{ ' is-today' if day == today }}"><i>{% if worked %}{{ icon("check") }}{% endif %}</i>{{ day.strftime("%a") }}<span class="hidden">{{ ": done" if worked }}</span></li>{% endfor %}</ol>
 {% endmacro %}
 
 {# --- Forms ----------------------------------------------------------------- #}

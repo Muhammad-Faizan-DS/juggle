@@ -17,7 +17,7 @@ from ..models import (
     WeeklyReview,
 )
 from ..resources import ALL_RESOURCES
-from ..services import autopilot
+from ..services import autopilot, rewards
 from ..services.clock import local_now
 from .helpers import login_required, safe_next
 
@@ -44,7 +44,10 @@ def settings():
 @bp.get("/")
 @login_required
 def me():
-    return render_template("account/me.html")
+    today = local_now(g.user).date()
+    return render_template(
+        "account/me.html", tricks=rewards.TRICKS, week=rewards.week(g.user, today), today=today
+    )
 
 
 @bp.post("/theme")

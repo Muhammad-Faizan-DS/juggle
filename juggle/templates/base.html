@@ -27,6 +27,8 @@
 </nav>
 {% endif %}
   <div class="row">
+  {% if score %}<a class="score" href="{{ url_for('account.me') }}" data-region="score" data-stars="{{ score.stars }}" data-level="{{ score.level }}" data-trick="{{ score.trick }}" data-share="{{ score.share|round(3) }}" data-goal="{{ score.goal or '' }}" aria-label="{{ score.streak }} days in a row, {{ score.stars }} stars">
+  <span class="streak{{ ' lit' if score.streak }}">{{ ui.icon("flame") }}<b>{{ score.streak }}</b></span><span class="stars">{{ ui.icon("star") }}<b data-count>{{ score.stars }}</b></span></a>{% endif %}
   <form method="post" action="{{ url_for('account.theme') }}" class="inline">{{ ui.csrf() }}<input type="hidden" name="next" value="{{ request.path if request.method == 'GET' else url_for('plans.home') }}">
   <button class="plain-button" name="theme" value="{{ 'light' if theme == 'dark' else 'dark' }}" data-theme-switch aria-label="Switch between light and dark">{{ ui.icon("sun" if theme == "dark" else "moon") }}</button></form>
   {% if current_user %}
@@ -44,5 +46,6 @@
   </div>
   {% block content %}{% endblock %}
 </main>
+<div class="win" role="status" data-win></div>
 </body>
 </html>

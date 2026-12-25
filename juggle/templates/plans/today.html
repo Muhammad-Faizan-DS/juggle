@@ -14,20 +14,20 @@
 {% endmacro %}
 {% block content %}
 {% set balls = [] %}{% for item in progress.left %}{% set _ = balls.append((item.user_role.color if item.user_role else "#7a7f92", item.user_role|role_icon if item.user_role else "star")) %}{% endfor %}
-{% set mood = {"plan": "wave", "done": "cheer", "review": "cheer", "free": "sleep"}.get(step.kind, "happy") %}
+{% set mood = {"plan": "wave", "done": "cheer", "review": "cheer", "free": "sleep"}.get(step.kind, "cheer" if progress.done and not progress.left else "happy") %}
 {% set block, item = step.block, step.item %}
 {% set role = block.user_role if step.kind in ("now", "doing", "busy") else item.account.user_role if step.kind == "post" else item.user_role if item else none %}
 {% set coming = [] %}{% for each in blocks if each.status == "planned" and each.end_minute > minute %}{% set _ = coming.append(each) %}{% endfor %}
 {% set stops = blocks if coming else tomorrow %}
 <div data-guide>
-{% call ui.world(role.color if role else "#3f8ae0", role|role_icon if role else "home" if step.kind == "free" else "none", balls, mood, minute) %}{% include "plans/_step.html" %}{% endcall %}
+{% call ui.world(role.color if role else "#3f8ae0", role|role_icon if role else "home" if step.kind == "free" else "none", balls, mood, minute, jar=progress) %}{% include "plans/_step.html" %}{% endcall %}
 </div>
 
 {% if version %}
 <section class="card day-trail" data-region="agenda">
   <div class="between row"><h2>{{ "Your day" if coming else "Tomorrow" }}</h2>
-  <p class="facts">{% if coming %}<span data-jar class="fact mint"><b>{{ progress.done|length }}</b> of {{ progress.total }} done</span>{% if progress.left %}<span class="fact sky">Free at <b>{{ coming[-1].end_minute|clock }}</b></span>{% endif %}{% endif %}
-  {% if streak > 1 %}<span class="fact lilac"><b>{{ streak }}</b> days in a row</span>{% endif %}</p></div>
+  <p class="facts">{% if coming %}<span class="fact mint"><b>{{ progress.done|length }}</b> of {{ progress.total }} done</span>{% if progress.left %}<span class="fact sky">Free at <b>{{ coming[-1].end_minute|clock }}</b></span>{% endif %}{% endif %}
+  </p></div>
   {% if stops %}{% set walking = blocks|selectattr('kind', 'equalto', 'routine')|selectattr('title', 'equalto', item.name)|list if step.kind == 'routine' else [] %}
   {% set here = (block or walking|first or coming[0]) if coming else none %}
   <ol class="trail" tabindex="0" aria-label="{{ 'Today' if coming else 'Tomorrow' }}, step by step">{% for each in stops %}{{ stop(each, here is not none and each.id == here.id, loop.index is odd) }}{% endfor %}
@@ -44,7 +44,7 @@
 
   {% if routines %}<section class="card" data-region="routines"><h2>Habits</h2><div class="habits">
   {% for routine in routines %}{% set on = routine.id in logged %}
-    <form method="post" action="{{ url_for('plans.log_routine', routine_id=routine.id) }}" class="inline" data-live="yes">{{ ui.csrf() }}
+    <form method="post" action="{{ url_for('plans.log_routine', routine_id=routine.id) }}" class="inline" data-live="{{ 'yes' if on else 'catch' }}" data-color="{{ routine.user_role.color }}">{{ ui.csrf() }}
     <button class="habit{{ ' is-on' if on }}" aria-pressed="{{ 'true' if on else 'false' }}" style="--role: {{ routine.user_role.color }}"><span class="tick">{% if on %}{{ ui.icon("check") }}{% endif %}</span>{{ routine.name }}</button></form>
   {% endfor %}</div></section>{% endif %}
 
@@ -52,7 +52,7 @@
   <ul class="rows">{% for task in deadlines[:4] %}
     <li><span class="when{{ ' late' if task.due_date < now.date() }}">{{ task.due_date|sleeps(now.date()) }}</span>
     <a class="grow" href="{{ url_for('manage.edit', slug='tasks', record_id=task.id, next=url_for('plans.today')) }}">{{ task.title }}</a>
-    {{ ui.post_button(url_for("plans.complete_task", task_id=task.id), "", "round", live="yes", glyph="check", name="Finish " ~ task.title) }}</li>
+    {{ ui.post_button(url_for("plans.complete_task", task_id=task.id), "", "round", live="catch", color=task.user_role.color, glyph="check", name="Finish " ~ task.title) }}</li>
   {% else %}<li class="muted">Nothing due this week.</li>{% endfor %}
   {% for post in posts %}<li><span class="when">{{ post.scheduled_at.strftime("%H:%M") }}</span><a class="grow" href="{{ url_for('manage.edit', slug='posts', record_id=post.id, next=url_for('plans.today')) }}">Post: {{ post }}</a></li>{% endfor %}</ul>
   <a class="button" href="{{ url_for('manage.create', slug='tasks', next=url_for('plans.today')) }}">{{ ui.icon("plus") }}Something new came up</a></section>

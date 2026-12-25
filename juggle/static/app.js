@@ -24,6 +24,43 @@ document.addEventListener("click", (event) => {
 deviceCalm.addEventListener("change", setMotion);
 setMotion();
 
+// --- Sound: short notes made here, so there are no files to load -------------------
+
+let speaker;
+const soundOn = () => localStorage.getItem("sound") !== "off";
+
+function play(notes, gap = 0.08, volume = 0.11) {
+  if (!soundOn() || document.hidden || !navigator.userActivation?.hasBeenActive) return;
+  try {
+    speaker ||= new AudioContext();
+    speaker.resume();
+    notes.forEach((note, i) => {
+      const at = speaker.currentTime + 0.01 + i * gap, tone = speaker.createOscillator(), level = speaker.createGain();
+      tone.type = "triangle";
+      tone.frequency.value = 523.25 * 2 ** (note / 12); // counted in half steps from C
+      level.gain.setValueAtTime(0, at);
+      level.gain.linearRampToValueAtTime(volume, at + 0.012);
+      level.gain.exponentialRampToValueAtTime(0.0001, at + 0.28);
+      tone.connect(level).connect(speaker.destination);
+      tone.start(at);
+      tone.stop(at + 0.3);
+    });
+  } catch { /* no sound here: everything else still works */ }
+}
+
+function setSound() {
+  $$("[data-sound]").forEach((button) => button.setAttribute("aria-pressed", String((button.dataset.sound === "on") === soundOn())));
+}
+
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-sound]");
+  if (!button) return;
+  localStorage.setItem("sound", button.dataset.sound);
+  setSound();
+  play([0, 7]);
+});
+setSound();
+
 // --- Live forms: send, then swap in the parts of the page that changed ----------
 
 document.addEventListener("submit", async (event) => {
@@ -35,19 +72,22 @@ document.addEventListener("submit", async (event) => {
   const button = event.submitter;
   const body = new FormData(form, button);
   button?.classList.add("is-busy");
+  play([0], 0, 0.05);
+  buzz(12);
   const flight = form.dataset.live === "catch" ? throwBall(button || form, form.dataset.color) : null;
   try {
     const [response] = await Promise.all([fetch(form.action, { method: "POST", body }), flight]);
     if (!response.ok) throw new Error(response.status);
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
     if (new URL(response.url).pathname !== location.pathname) return location.assign(response.url);
-    swap(page, form.dataset.live === "catch");
+    swap(page);
   } catch {
     location.reload(); // show what the server really has
   }
 });
 
-function swap(page, caught) {
+function swap(page) {
+  const before = readScore(), after = readScore(page);
   $$("[popover]:popover-open").forEach((sheet) => sheet.hidePopover());
   const focused = document.activeElement?.closest("[data-region]")?.dataset.region;
   const change = () => {
@@ -57,15 +97,82 @@ function swap(page, caught) {
     });
     prepare();
   };
-  if (document.startViewTransition && !isCalm()) document.startViewTransition(change);
-  else change();
+  const celebrate = () => { if (before && after && after.stars > before.stars) win(before, after); };
+  swappedAt = Date.now();
+  if (document.startViewTransition && !isCalm()) document.startViewTransition(change).updateCallbackDone.then(celebrate);
+  else { change(); celebrate(); }
   if (focused) setTimeout(() => $(`[data-region="${focused}"] :is(h1, h2)`)?.focus({ preventScroll: true }), 50);
-  if (caught) {
-    cheer();
-    buzz([14, 40, 24]);
-    if ($("[data-all-done]", page)) party();
-  }
 }
+
+// --- A catch: a quick win on top, while the next step is already waiting underneath ------
+
+let swappedAt = 0, winTimer;
+
+function readScore(page = document) {
+  const box = $("[data-region=score]", page);
+  if (!box) return null;
+  const { stars, level, trick, share, goal } = box.dataset;
+  const jar = $(".jar", page);
+  return {
+    stars: Number(stars), level: Number(level), trick, share: Number(share), goal: Number(goal),
+    caught: Number(jar?.dataset.caught || 0), total: Number(jar?.dataset.totalToday || 0),
+  };
+}
+
+function praise({ caught, total }, isWork) {
+  if (!isWork) return "Nice one!";
+  if (caught === total) return "Last one landed!";
+  if (caught === Math.ceil(total / 2) && total > 3) return "Halfway there!";
+  return ["", "Caught it!", "Two down!", "Hat trick!"][caught] || ["Clean catch!", "Smooth hands!", "Still going!"][caught % 3];
+}
+
+function win(before, after) {
+  const box = $("[data-win]"), learned = after.level > before.level;
+  const isWork = after.caught > before.caught, lastOne = isWork && after.caught === after.total;
+  const title = learned ? `New trick: ${after.trick}` : praise(after, isWork);
+  const left = after.goal ? `${after.goal - after.stars} stars to the next trick` : "Every trick learned";
+  box.replaceChildren(...[
+    ["span", "gain", `+${after.stars - before.stars}`],
+    ["strong", "", title],
+    ["small", "", learned ? "Dollop just learned it for you" : left],
+  ].map(([tag, name, text]) => Object.assign(document.createElement(tag), { className: name, textContent: text })));
+  const bar = Object.assign(document.createElement("div"), { className: "tube", innerHTML: "<i></i>" });
+  bar.firstChild.style.setProperty("--level", learned ? 0 : before.share);
+  box.append(bar);
+  box.classList.toggle("is-big", learned);
+  box.classList.add("is-open");
+  requestAnimationFrame(() => requestAnimationFrame(() => bar.firstChild.style.setProperty("--level", after.share)));
+  clearTimeout(winTimer);
+  winTimer = setTimeout(() => box.classList.remove("is-open"), learned ? 5200 : 3000);
+
+  // The tune climbs a little with every catch of the day.
+  const lift = Math.min(after.caught, 7);
+  play(learned || lastOne ? [0, 4, 7, 12, 16, 19] : isWork ? [lift, lift + 4, lift + 7] : [7, 12]);
+  buzz([14, 40, 24]);
+  countUp($("[data-count]"), before.stars, after.stars);
+  cheer();
+  if (learned || lastOne) party();
+}
+
+function countUp(label, from, to) {
+  if (!label || isCalm()) return;
+  const start = performance.now();
+  const frame = (time) => {
+    const done = Math.min(1, Math.max(0, time - start) / 700);
+    label.textContent = Math.round(from + (to - from) * done);
+    if (done < 1 && label.isConnected) requestAnimationFrame(frame);
+  };
+  label.textContent = from;
+  requestAnimationFrame(frame);
+  label.closest(".stars").animate([{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], { duration: 420, delay: 250 });
+}
+
+// Enter presses the big button, so a whole day needs only one key.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.repeat || event.defaultPrevented || Date.now() - swappedAt < 900) return;
+  if (event.target.closest?.("a, button, input, select, textarea, summary, [popover]") || $("[popover]:popover-open")) return;
+  $$(".step .go").find((button) => button.checkVisibility() && !button.closest("[popover]"))?.click();
+});
 
 function cheer() {
   if (!isCalm()) $("[data-scene] .dollop")?.animate([{ translate: "0" }, { translate: "0 -26px" }, { translate: "0" }], { duration: 420, iterations: 2, easing: "ease-out" });
@@ -80,17 +187,17 @@ function throwBall(from, color) {
   dot.className = "flying-ball";
   dot.style.setProperty("--role", color || "#ffc93c");
   document.body.append(dot);
-  const [x1, y1] = [a.left + a.width / 2, a.top], [x2, y2] = [b.left + b.width / 2, b.top + b.height * 0.4];
-  const peak = Math.min(y1, y2) - 120;
+  const [x1, y1] = [a.left + a.width / 2, a.top], [x2, y2] = [b.left + b.width / 2, b.top + b.height / 2];
+  const peak = Math.min(y1, y2) - 90;
   const path = Array.from({ length: 13 }, (_, i) => {
     const t = i / 12;
     const x = x1 + (x2 - x1) * t;
     const y = (1 - t) ** 2 * y1 + 2 * t * (1 - t) * peak + t * t * y2;
     return { transform: `translate(${x}px, ${y}px) scale(${1.2 - t * 0.5})` };
   });
-  return dot.animate(path, { duration: 650, easing: "ease-in" }).finished.then(() => {
+  return dot.animate(path, { duration: 480, easing: "ease-in" }).finished.then(() => {
     dot.remove();
-    jar.animate([{ transform: "none" }, { transform: "scale(1.05)" }, { transform: "none" }], 260);
+    jar.animate([{ transform: "none" }, { transform: "scale(1.35)" }, { transform: "none" }], 260);
   });
 }
 
@@ -140,7 +247,7 @@ function tick(step, ends) {
   document.title = label && left ? `${text} · ${$("h1", step).textContent}` : pageTitle;
   if (box) {
     $(".meter i", box).style.setProperty("--left", Math.min(1, left / Number(box.dataset.total)));
-    $("[data-clock-text]", box).textContent = left ? "Only this. I've got the rest." : "Time's up. Did you finish?";
+    $("[data-clock-text]", box).textContent = cheerOn(left, Number(box.dataset.total));
     if (!left && !step.classList.contains("is-over")) {
       step.classList.add("is-over");
       call("Time's up", `Did you finish “${$("h1", step).textContent}”?`);
@@ -149,6 +256,14 @@ function tick(step, ends) {
   // Work in progress waits for an answer. Everything else moves on, and late work is moved.
   const stale = Date.now() - checkedAt > 5 * 60000;
   if ((!left && !box) || (stale && !document.hidden)) moveOn();
+}
+
+function cheerOn(left, total) {
+  if (!left) return "Time's up. Did you finish?";
+  if (left <= 120) return "Nearly there!";
+  if (left <= total / 4) return "Last stretch. You've got this.";
+  if (left <= total / 2) return "Past halfway. Keep going.";
+  return "Only this. I've got the rest.";
 }
 
 async function moveOn() {
@@ -188,7 +303,7 @@ function startWalk() {
     next.hidden = at === items.length - 1;
     end.hidden = !next.hidden;
   };
-  next.addEventListener("click", () => { at += 1; show(); });
+  next.addEventListener("click", () => { at += 1; show(); play([at * 2, at * 2 + 5], 0.06, 0.08); buzz(12); });
   show();
 }
 
@@ -197,7 +312,7 @@ document.addEventListener("click", async (event) => {
     await Notification.requestPermission();
     startClock();
   }
-  if (event.target.closest("[data-scene]")) cheer();
+  if (event.target.closest("[data-scene]")) { cheer(); play([12, 7], 0.06, 0.06); }
 
   // Steppers: big minus and plus instead of typing
   const nudge = event.target.closest("[data-nudge]");
@@ -289,7 +404,7 @@ function countRoles() {
 document.addEventListener("change", (event) => {
   if (event.target.closest("[data-picker]")) {
     countRoles();
-    if (event.target.checked) buzz(10);
+    if (event.target.checked) { buzz(10); play([tapped.length * 2], 0, 0.08); }
   }
   if (event.target.closest("[data-auto]")) event.target.form.requestSubmit();
 });
@@ -323,7 +438,7 @@ function startQuiz() {
   const forward = () => {
     const wrong = $$("input, select", cards[at]).find((field) => !field.checkValidity());
     if (wrong) return wrong.reportValidity();
-    if (at < cards.length - 1) show(1);
+    if (at < cards.length - 1) { show(1); play([Math.min(at, 12), Math.min(at, 12) + 4], 0.06, 0.07); }
   };
   next.addEventListener("click", forward);
   back.addEventListener("click", () => show(-1));

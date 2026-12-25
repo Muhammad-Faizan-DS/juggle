@@ -141,11 +141,15 @@ def add_time(user, task, now, minutes=60):
     refresh(user, now, f"More time for {task.title}")
 
 
-def streak(user, today):
-    """Days in a row with finished work. Today only counts once something is done."""
-    days = set(db.session.scalars(
+def worked_days(user):
+    return set(db.session.scalars(
         select(TimeEntry.spent_on).join(UserRolePack).where(UserRolePack.user_id == user.id)
     ))
+
+
+def streak(user, today):
+    """Days in a row with finished work. Today only counts once something is done."""
+    days = worked_days(user)
     day = today if today in days else today - timedelta(days=1)
     count = 0
     while day in days:

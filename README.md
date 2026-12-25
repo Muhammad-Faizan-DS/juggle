@@ -68,6 +68,8 @@ Without `DATABASE_URL`, Vercel uses a temporary SQLite file that is lost on ever
 - **"I can't right now":** one tap moves the work, skips it, or replans after a changed day
 - **Asks only what it cannot know:** such as whether a task is finished. If not, it books
   another hour
+- **A win after every step:** stars, a streak and new juggling tricks for Dollop. The message
+  closes by itself while the next step is already on screen
 - **Reminders:** a browser notification when it is time to stop or start, while Juggle is
   open in a tab
 - **Week view:** timetable, overload warning, focus role, and what changed
@@ -96,6 +98,13 @@ Without `DATABASE_URL`, Vercel uses a temporary SQLite file that is lost on ever
   yet, work in progress, a task to confirm, planned work, a post that is due, a routine,
   a class or shift, free time, or the end of the day.
 
+## Stars and tricks
+
+`juggle/services/rewards.py` counts stars from work that is already saved: 10 for finished work,
+a finished task or a published post, and 5 for a habit. There is no extra table, so undoing
+work also takes its stars back. Dollop learns a new way to juggle at 30, 100, 250, 500, 900,
+1500 and 2500 stars. The streak is the number of days in a row with finished work.
+
 ## Interface
 
 - The pages are Jinja templates. `app.js` improves them (countdown, live updates, one
@@ -104,6 +113,9 @@ Without `DATABASE_URL`, Vercel uses a temporary SQLite file that is lost on ever
   of the role in use, Dollop wears that role's hat, and the sky follows the time of day. Each
   ball is one piece of work left today (up to six).
 - The day is a trail of stops, and Dollop stands at the current one.
+- The row of slots above Dollop is today's work. Each finished piece lands in the next slot.
+- Enter presses the main button on Now, so a day can be followed with one key.
+- **Me > Sound** turns the short sounds off. `app.js` makes the notes, so there are no sound files.
 - **Me > Animation** turns animation on or off. By default it follows the device's
   reduced-motion setting.
 - **Me > Theme** sets light or dark. By default it follows the device.

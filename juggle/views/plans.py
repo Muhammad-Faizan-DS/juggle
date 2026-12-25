@@ -22,7 +22,7 @@ from ..models import (
     WeeklyReview,
 )
 from ..resources import RESOURCES
-from ..services import autopilot, content_service, guide_service, plan_service
+from ..services import autopilot, content_service, guide_service, plan_service, rewards
 from ..services.activity import record
 from ..services.clock import local_now, monday_of, to_minutes
 from .helpers import flash_errors, login_required, safe_next
@@ -107,7 +107,8 @@ def today():
         "plans/today.html", now=now, minute=to_minutes(now), version=version, blocks=blocks,
         tomorrow=tomorrow, deadlines=deadlines, posts=posts, routines=routines, logged=logged, check_in=check_in,
         step=step, seconds_left=step.until * 60 - to_minutes(now) * 60 - now.second,
-        progress=guide_service.progress(blocks), streak=autopilot.streak(g.user, day),
+        progress=guide_service.progress(blocks),
+        week=rewards.week(g.user, day) if step.kind in ("done", "review") else [],
     )
 
 

@@ -38,6 +38,7 @@ def progress(blocks):
     left = [block for block in work_blocks(blocks) if block.status == "planned"]
     return {
         "total": len(done) + len(left), "done": done, "left": left,
+        "minutes_done": sum(block.end_minute - block.start_minute for block in done),
         "minutes_left": sum(block.end_minute - block.start_minute for block in left),
     }
 

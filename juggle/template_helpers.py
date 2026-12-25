@@ -7,7 +7,8 @@ from sqlalchemy import func, select
 from .extensions import db
 from .models import Notification
 from .resources import grouped_resources
-from .services.clock import WEEKDAYS, format_duration, format_minute
+from .services import rewards
+from .services.clock import WEEKDAYS, format_duration, format_minute, local_now
 
 
 ROLE_ICONS = {
@@ -95,6 +96,7 @@ def shared_values():
     return {
         "current_user": user,
         "unread_count": unread,
+        "score": rewards.summary(user, local_now(user).date()) if user else None,
         "theme": theme if theme in ("light", "dark") else "auto",
         "resource_groups": grouped_resources(user) if user else {},
         "role_looks": {
