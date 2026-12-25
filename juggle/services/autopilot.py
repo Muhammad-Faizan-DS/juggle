@@ -16,6 +16,7 @@ from .clock import format_minute, monday_of, to_minutes
 
 TOO_LATE = 15  # with fewer minutes left than this, unstarted work moves on
 SHORTEST_START = 5
+FORGOTTEN = 15  # minutes past the end after which a timer was probably left running
 DAY_END = 24 * 60
 
 
@@ -95,21 +96,67 @@ def refresh(user, now, reason):
 def start(block, now, minutes):
     """Start a block now, early or late. Returns False if something else is about to begin."""
     minute = to_minutes(now)
-    later = [
-        other.start_minute for other in plan_service.version_blocks(block.plan_version, block.day)
-        if other.id != block.id and other.status == "planned" and other.start_minute > minute
+    others = [
+        other for other in plan_service.version_blocks(block.plan_version, block.day)
+        if other.id != block.id and other.status == "planned"
     ]
+    later = [other.start_minute for other in others if other.start_minute > minute]
     end = min([minute + minutes, DAY_END, *later])
     if end - minute < min(SHORTEST_START, minutes):
         return False
+    end_busy_time(others, minute)
     block.start_minute, block.end_minute, block.started_at = minute, end, now
     db.session.commit()
     return True
 
 
-def extend(block, now, minutes):
-    block.end_minute = min(DAY_END, max(block.end_minute, to_minutes(now)) + minutes)
+def end_early(block, minute):
+    """Cut a block off at this minute, or remove it when nothing of it is left."""
+    if block.start_minute < minute:
+        block.end_minute = minute
+    else:
+        db.session.delete(block)
+
+
+def end_busy_time(blocks, minute):
+    """Someone who is working is not busy any more."""
+    for block in blocks:
+        if block.kind == "busy" and block.start_minute <= minute < block.end_minute:
+            end_early(block, minute)
+
+
+def extend(user, block, now, minutes):
+    """Add time to running work and move other work out of the way. Returns a message or None."""
+    minute = to_minutes(now)
+    if block.started_at is None:
+        return "Start it first, then I can add time."
+    others = [
+        other for other in plan_service.version_blocks(block.plan_version, block.day)
+        if other.id != block.id and other.status == "planned"
+    ]
+    start, end = block.start_minute, block.end_minute
+    if minute - end > FORGOTTEN:  # the timer was left running, so do not count the gap
+        start = minute - (end - start)
+    new_end = min(DAY_END, max(end, minute) + minutes)
+    for other in others:
+        if other.kind != "work" and minute < other.start_minute < new_end:
+            new_end = other.start_minute
+            if new_end <= max(end, minute):
+                return f"{other.title} starts at {format_minute(new_end)}, so there is no room for more."
+    end_busy_time(others, minute)
+    block.start_minute, block.end_minute = start, new_end
+    in_the_way = [
+        other for other in others
+        if other.kind == "work" and other.start_minute < new_end and start < other.end_minute
+    ]
+    for other in in_the_way:
+        if other.start_minute < minute:  # its time has begun, so the planner would leave it there
+            other.status = "missed"
+    if in_the_way:
+        db.session.flush()
+        plan_service.generate_plan(user, monday_of(block.day), reason=f"More time for {block.title}")
     db.session.commit()
+    return None
 
 
 def finish(block, now):

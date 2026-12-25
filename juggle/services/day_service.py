@@ -80,11 +80,14 @@ def steer(user, block, action, now):
     """Start the clock, add ten minutes, or find another time. Returns a message or None."""
     minute = to_minutes(now)
     if action == "start" and block.started_at is None:
+        going = next((b for b in blocks_today(user, now) if b.started_at and b.status == "planned"), None)
+        if going:
+            return f"“{going.title}” is still running. Finish or move it first."
         minutes = guide_service.session_minutes(block, minute, check_in_for(user, block.day))
         if not autopilot.start(block, now, max(1, minutes)):
             return "Something else starts in a moment, so wait for that."
     elif action == "extend":
-        autopilot.extend(block, now, EXTRA_MINUTES)
+        return autopilot.extend(user, block, now, EXTRA_MINUTES)
     elif action == "later":
         busy = [(block.day, minute, max(block.end_minute, minute + 1))]
         _version, message = autopilot.move(user, [block], now, f"Moved {block.title}", busy)
@@ -126,10 +129,7 @@ def free_again(user, now, block_id=None):
     ), None)
     if block is None:
         return False
-    if block.start_minute < minute:
-        block.end_minute = minute
-    else:
-        db.session.delete(block)
+    autopilot.end_early(block, minute)
     db.session.flush()
     plan_service.generate_plan(user, monday_of(now.date()), reason="Free again")
     return True

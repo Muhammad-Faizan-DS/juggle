@@ -129,20 +129,21 @@ def test_only_a_tired_day_changes_the_plan(demo, client, energy, versions):
     assert plan_service.current_version(plan_service.get_plan(demo, TODAY)).number == before + versions
 
 
-def test_low_priority_work_waits_for_suggestions(demo, client):
-    """The lowest task must not take a slot that a suggested activity had."""
+@pytest.mark.parametrize("minutes", [30, 600])
+def test_low_priority_work_waits_for_suggestions(demo, client, minutes):
+    """The lowest task must not take time that a suggested activity had, however long it is."""
     def exercise():
         plan = plan_service.get_plan(demo, TODAY)
         blocks = plan_service.version_blocks(plan_service.current_version(plan))
-        return [(b.day, b.start_minute) for b in blocks if b.title == "Exercise"]
+        return sum(b.minutes for b in blocks if b.title == "Exercise")
     client.post("/day-changed", data={"reason": "Start"})
     before = exercise()
     assert before
     role = next(r for r in demo.life_roles if r.name == "Personal")
-    db.session.add(m.Task(user_role_id=role.id, title="Sort photos", estimated_minutes=30, priority=1))
+    db.session.add(m.Task(user_role_id=role.id, title="Sort photos", estimated_minutes=minutes, priority=1))
     db.session.commit()
     client.post("/day-changed", data={"reason": "New task"})
-    assert exercise()[:1] == before[:1]
+    assert exercise() == before
 
 
 def test_one_off_events(demo, client):
@@ -160,3 +161,89 @@ def test_one_off_events(demo, client):
 def test_the_guide_puts_busy_first():
     busy_now = m.TimeBlock(kind="busy", title="Busy", status="planned", start_minute=700, end_minute=800)
     assert next_step(NOW, object(), [busy_now], unsure=m.Task(title="Essay")).kind == "busy"
+
+
+def running(user):
+    return next(b for b in today(user) if b.started_at and b.status == "planned")
+
+
+def start_work(client, user, set_clock):
+    """Start the first work of an otherwise empty day at its own time and return it."""
+    block = next(b for b in today(user) if b.kind == "work")
+    for other in today(user):
+        if other.id != block.id:
+            db.session.delete(other)
+    db.session.commit()
+    set_clock(NOW.replace(hour=block.start_minute // 60, minute=block.start_minute % 60))
+    client.post(f"/blocks/{block.id}/start")
+    return block
+
+
+def test_starting_work_ends_busy_time(demo, client, set_clock):
+    set_clock(NOW)
+    be_busy(client, "12:00", "14:00")
+    set_clock(NOW.replace(hour=13))
+    work = work_between(demo, 14, 24)[0]
+    client.post(f"/blocks/{work.id}/start")
+    assert busy(demo) == [(12, 13)] and running(demo).start_minute == 13 * 60
+
+
+def test_more_time_moves_the_next_work(demo, client, set_clock):
+    block = start_work(client, demo, set_clock)
+    end = block.end_minute
+    db.session.add(m.TimeBlock(
+        plan_version_id=block.plan_version_id, user_role_id=block.user_role_id, title="Right after",
+        kind="work", day=TODAY, start_minute=end, end_minute=end + 30))
+    db.session.commit()
+    client.post(f"/blocks/{block.id}/extend")
+    now_on = running(demo)
+    assert now_on.end_minute == end + 10
+    assert work_between(demo, end / 60, (end + 10) / 60) == [now_on]
+
+
+def test_more_time_after_the_next_work_should_have_begun(demo, client, set_clock):
+    block = start_work(client, demo, set_clock)
+    end = block.end_minute
+    waiting = m.TimeBlock(
+        plan_version_id=block.plan_version_id, user_role_id=block.user_role_id, title="Right after",
+        kind="work", day=TODAY, start_minute=end, end_minute=end + 60)
+    db.session.add(waiting)
+    db.session.commit()
+    set_clock(NOW.replace(hour=(end + 8) // 60, minute=(end + 8) % 60))
+    client.post(f"/blocks/{waiting.id}/start")
+    assert running(demo).title == block.title
+    client.post(f"/blocks/{block.id}/extend")
+    assert running(demo).end_minute == end + 18
+    assert work_between(demo, end / 60, (end + 18) / 60) == [running(demo)]
+
+
+def test_more_time_stops_at_a_class(demo, client, set_clock):
+    block = start_work(client, demo, set_clock)
+    end = block.end_minute
+    db.session.add(m.TimeBlock(
+        plan_version_id=block.plan_version_id, title="Seminar", kind="fixed", day=TODAY,
+        start_minute=end + 4, end_minute=end + 60))
+    db.session.commit()
+    client.post(f"/blocks/{block.id}/extend")
+    assert running(demo).end_minute == end + 4
+    page = client.post(f"/blocks/{block.id}/extend", follow_redirects=True).text
+    assert "Seminar starts at" in page and running(demo).end_minute == end + 4
+
+
+def test_a_forgotten_timer_does_not_count_the_gap(demo, client, set_clock):
+    block = start_work(client, demo, set_clock)
+    minutes = block.minutes
+    set_clock(NOW.replace(hour=21))
+    client.post(f"/blocks/{block.id}/extend")
+    set_clock(NOW.replace(hour=21, minute=10))
+    client.post(f"/blocks/{running(demo).id}/done")
+    assert db.session.scalars(select(m.TimeEntry.minutes)).all() == [minutes + 10]
+
+
+def test_a_tired_day_is_not_filled_because_something_big_is_late(demo, client, set_clock):
+    set_clock(NOW.replace(hour=7))
+    role = demo.life_roles[0]
+    db.session.add(m.Task(user_role_id=role.id, title="Late", estimated_minutes=900, due_date=datetime(2027, 1, 2).date()))
+    db.session.commit()
+    client.post("/check-in", data={"energy": "1"})
+    assert sum(b.minutes for b in work_between(demo, 0, 24) if b.title != "Late") <= 120

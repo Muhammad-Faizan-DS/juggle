@@ -207,20 +207,22 @@ class WeekBuilder:
             if stop_hours:
                 busy.append((min(stop_hours) * 60, planner.DAY_END))
             limits = [hours * 60 for hours in max_hours]
-            if day == self.today and is_tired(self.user, day):
+            tired = day == self.today and is_tired(self.user, day)
+            if tired:
                 due = sum(item.minutes for item in items if planner.is_due(item, day))
                 limits.append(max(TIRED_DAY_MINUTES, due))
-            limit = None
+            limit, easy = None, None
             if limits:
                 worked = sum(
                     b.minutes for b in self.kept
                     if b.day == day and b.kind == "work" and b.status != "missed"
                 )
                 limit = max(0, min(limits) - worked)
+                easy = max(0, TIRED_DAY_MINUTES - worked) if tired else None
             day_windows = [] if day.weekday() in rest_days else merge(windows[day.weekday()])
-            days.append(
-                planner.make_day(day, day_windows, busy, self.profile.buffer_percent, limit)
-            )
+            free = planner.make_day(day, day_windows, busy, self.profile.buffer_percent, limit)
+            free.easy = easy
+            days.append(free)
         return days
 
     # --- Work to do ------------------------------------------------------------
@@ -310,8 +312,11 @@ class WeekBuilder:
                 )
         return items
 
-    def filler_items(self, role, missing_minutes):
-        """Suggested activities from the role's pack, up to its weekly hours."""
+    def filler_items(self, role, missing_minutes, waiting_minutes):
+        """Suggested activities from the role's pack, up to its weekly hours.
+
+        Low priority work waits behind them, so it only takes from the unnamed focus time.
+        """
         suggestions = []
         if role.pack_id:
             suggestions = db.session.scalars(
@@ -328,9 +333,10 @@ class WeekBuilder:
                     break
                 items.append(planner.WorkItem(role.id, suggestion.title, suggestion.minutes))
                 missing_minutes -= suggestion.minutes
-        if missing_minutes >= planner.MIN_SESSION:
+        focus_minutes = missing_minutes - waiting_minutes
+        if focus_minutes >= planner.MIN_SESSION:
             items.append(planner.WorkItem(
-                role.id, f"{role.name}: focus time", missing_minutes, can_wait=True
+                role.id, f"{role.name}: focus time", focus_minutes, can_wait=True
             ))
         return items
 
@@ -379,8 +385,13 @@ class WeekBuilder:
         requests = []
         for role in self.roles:
             wanted = self.weekly_request(role, fixed_minutes[role.id], done[role.id])
-            known = sum(item.minutes for item in items if item.role_id == role.id)
-            items += self.filler_items(role, wanted - known)
+            known = [item for item in items if item.role_id == role.id]
+            waiting = sum(
+                item.minutes for item in known
+                if item.can_wait and not planner.is_due(item, self.week[-1])
+            )
+            planned = sum(item.minutes for item in known) - waiting
+            items += self.filler_items(role, wanted - planned, waiting)
             requests.append(planner.RoleRequest(role.id, wanted, role.priority))
 
         result = planner.build_schedule(

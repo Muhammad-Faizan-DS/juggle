@@ -18,13 +18,17 @@ PEAK_HOURS = {"morning": (0, 720), "afternoon": (720, 1020), "evening": (1020, D
 
 @dataclass
 class DayPlan:
-    """One day's free gaps as (start, end) minutes, and its work limit."""
+    """One day's free gaps as (start, end) minutes, and its work limit.
+
+    On a tired day `easy` is the most work it gets, apart from what is due.
+    """
 
     day: date
     free: list
     limit: int
     used: int = 0
     titles: list = field(default_factory=list)
+    easy: int | None = None
 
 
 @dataclass
@@ -213,6 +217,7 @@ def place(days, item, minutes, not_before, peak):
         for day in days
         if day.day >= first_day
         and day.limit - day.used >= minutes
+        and (day.easy is None or day.easy >= minutes or is_due(item, day.day))
         and (item.deadline is None or item.deadline < days[0].day or day.day <= item.deadline)
     ]
     # Avoid the deadline day itself, repeats on one day, and already busy days.
@@ -232,6 +237,8 @@ def place(days, item, minutes, not_before, peak):
         end = start + minutes
         day.free = subtract(day.free, [(start - BREAK_MINUTES, end + BREAK_MINUTES)])
         day.used += minutes
+        if day.easy is not None:
+            day.easy -= minutes
         day.titles.append((item.role_id, item.title))
         return Session(item, day.day, start, end)
     return None
