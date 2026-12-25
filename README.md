@@ -53,7 +53,7 @@ Postgres database, whose `DATABASE_URL` Vercel provides.
 1. Set `SECRET_KEY`, `SESSION_COOKIE_SECURE=1` and `DATABASE_URL` in the Vercel project.
 2. Run `flask init-db` once with the same `DATABASE_URL`. For the example week, also set
    `DEMO_PASSWORD` and run `flask demo`.
-3. Run `vercel deploy --prod`.
+3. Push to `main`. Vercel deploys every push to the live site by itself.
 
 Without `DATABASE_URL`, Vercel uses a temporary SQLite file that is lost on every restart.
 
