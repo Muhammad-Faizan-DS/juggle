@@ -36,6 +36,7 @@ class WorkItem:
     task_id: int | None = None
     content_item_id: int | None = None
     depends_on: tuple = ()
+    can_wait: bool = False  # placed last, and the first to go when time is short
     allotted: int = 0
 
 
@@ -59,6 +60,10 @@ class Result:
     capacity: int
     sessions: list
     unplaced: list
+
+
+def is_due(item, day):
+    return item.deadline is not None and item.deadline <= day
 
 
 def round_up(minutes):
@@ -161,7 +166,7 @@ def split_sessions(minutes, block_minutes):
 
 def allot(items, requests, capacity, week_end, focus_role_id):
     """Decide how many minutes each item gets this week."""
-    urgent = [item for item in items if item.deadline and item.deadline <= week_end]
+    urgent = [item for item in items if is_due(item, week_end)]
     urgent.sort(key=lambda item: item.deadline)
     urgent_by_role = {}
     remaining = capacity
@@ -240,8 +245,11 @@ def build_schedule(days, items, requests, *, block_minutes, peak_energy, focus_r
     for item in items:
         item.minutes = round_up(item.minutes)
     inherit_deadlines(items)
-    items = sorted(items, key=lambda item: item.deadline or date.max)
-    allot(items, requests, capacity, days[-1].day, focus_role_id)
+    week_end = days[-1].day
+    items = sorted(items, key=lambda item: (
+        item.can_wait and not is_due(item, week_end), item.deadline or date.max
+    ))
+    allot(items, requests, capacity, week_end, focus_role_id)
 
     peak = PEAK_HOURS[peak_energy]
     known_tasks = {item.task_id for item in items if item.task_id}

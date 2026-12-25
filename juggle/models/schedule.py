@@ -1,4 +1,5 @@
 """When a person is free, when they are not, and what is booked."""
+from calendar import day_name
 from datetime import date
 
 from ..extensions import db
@@ -20,7 +21,7 @@ class AvailabilityWindow(db.Model):
 
 
 class FixedCommitment(db.Model):
-    """A class, shift or meeting that happens at a set time every week."""
+    """A class, shift or meeting at a set time, every week or once."""
 
     __table_args__ = (db.CheckConstraint("end_time > start_time"),)
     id = db.Column(db.Integer, primary_key=True)
@@ -33,6 +34,12 @@ class FixedCommitment(db.Model):
     ends_on = db.Column(db.Date)
     location = db.Column(db.String(120))
     user_role = db.relationship("UserRolePack", backref=children_of("commitments"))
+
+    @property
+    def happens(self):
+        if self.starts_on and self.starts_on == self.ends_on:
+            return f"{self.starts_on:%a %d %b %Y}, once"
+        return f"Every {day_name[self.weekday]}"
 
     def occurs_on(self, day):
         return (

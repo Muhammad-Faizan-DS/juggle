@@ -14,7 +14,6 @@ from werkzeug.datastructures import MultiDict
 from ..extensions import db
 from ..forms import CheckInForm, DayChangedForm, resource_form
 from ..models import (
-    CheckIn,
     ContentPillar,
     PlatformPost,
     Routine,
@@ -25,7 +24,7 @@ from ..models import (
 from ..resources import RESOURCES
 from . import autopilot, day_service, guide_service, plan_service
 from .activity import record, take_turn
-from .clock import WEEKDAYS, format_minute, local_now, monday_of, to_minutes
+from .clock import WEEKDAYS, format_minute, local_now, monday_of
 
 LARGEST_ID = 2**31 - 1
 MOST_TASKS = 50
@@ -268,7 +267,11 @@ def add_commitment(link, title, role, day, starts, ends, place=None, first_date=
     })
     db.session.commit()
     autopilot.refresh(link.user, local_now(link.user), "Commitment changed")
-    return {"added": item.title, "every": day, "from": starts, "to": ends}
+    once = item.starts_on is not None and item.starts_on == item.ends_on
+    when = {"once_on": item.starts_on.isoformat()} if once else {
+        "every": day, "first_date": first_date, "last_date": last_date,
+    }
+    return {"added": item.title, **when, "from": starts, "to": ends}
 
 
 def add_habit(link, name, role, starts, minutes, days="daily"):
@@ -339,10 +342,13 @@ def replan_today(link, reason, busy_from=None, busy_until=None):
         "reason": reason, "start_time": busy_from or "", "end_time": busy_until or "",
     }), meta={"csrf": False})
     check_form(form)
-    day, lost = local_now(link.user).date(), []
-    if form.start_time.data:
-        lost = [(day, to_minutes(form.start_time.data), to_minutes(form.end_time.data))]
-    plan_service.generate_plan(link.user, monday_of(day), reason=form.reason.data, unavailable=lost)
+    day_service.change_day(link.user, local_now(link.user), form.reason.data, *form.busy_minutes())
+    return schedule(link)
+
+
+def end_busy(link):
+    if not day_service.free_again(link.user, local_now(link.user)):
+        raise ToolError("There is no busy time left today.")
     return schedule(link)
 
 
@@ -351,12 +357,8 @@ def check_in(link, energy, note=None):
         formdata=MultiDict({"energy": str(energy), "note": note or ""}), meta={"csrf": False}
     )
     check_form(form)
-    day = local_now(link.user).date()
-    mood = day_service.check_in_for(link.user, day) or CheckIn(user_id=link.user.id, checked_on=day)
-    form.populate_obj(mood)
-    db.session.add(mood)
-    db.session.commit()
-    return what_now(link)
+    message = day_service.save_mood(link.user, local_now(link.user), form)
+    return {"message": message, **what_now(link)}
 
 
 # --- The list the AI sees ------------------------------------------------------------
@@ -380,7 +382,7 @@ ALL_TOOLS = [
     Tool("list_roles", "See roles", "The person's roles, such as Student or Creator, with the content "
          "topics of each. Use it to pick a role before adding something.", list_roles, changes=False),
     Tool("add_task", "Add a task", "Add something that has to be finished. Juggle finds the time for it "
-         "and replies when it is booked.", add_task, {
+         "and replies when it is booked. Priority 1 or 2 without a close due date only gets time that is left over.", add_task, {
         "title": text("A short name"), "role": ROLE, "due_date": DUE, "minutes": MINUTES,
         "priority": PRIORITY, "notes": text("Anything worth remembering"),
     }, ("title", "role")),
@@ -418,11 +420,16 @@ ALL_TOOLS = [
     Tool("mark_posted", "Mark a post as out", "Say that a post is published. Juggle does not post it.",
          mark_posted, {"post_id": number("The post_id from get_now", 1, LARGEST_ID)}, ("post_id",)),
     Tool("replan_today", "The day changed", "Rebuild the rest of the week when something came up. Give "
-         "both times if the person is busy for part of today.", replan_today, {
+         "both times if the person is busy for part of today. Juggle keeps that time free of work until "
+         "end_busy.", replan_today, {
         "reason": text("What happened, in a few words"),
         "busy_from": text("Like 14:00"), "busy_until": text("Like 16:30"),
     }, ("reason",)),
-    Tool("check_in", "Say how today feels", "Save the person's energy. On a low day Juggle asks for less.",
+    Tool("end_busy", "Free again", "End the current busy time early, or cancel the next one today. "
+         "Juggle then uses the time for work again.",
+         end_busy),
+    Tool("check_in", "Say how today feels", "Save the person's energy. At 1 or 2 Juggle moves work off today, "
+         "except what is due, and asks for ten minutes at a time.",
          check_in, {
         "energy": number("1 is empty, 3 is okay, 5 is great", 1, 5), "note": text("A short note"),
     }, ("energy",)),

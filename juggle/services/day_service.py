@@ -8,7 +8,7 @@ from ..extensions import db
 from ..models import CheckIn, PlatformPost, Routine, RoutineLog, TimeBlock
 from ..resources import RESOURCES
 from . import autopilot, guide_service, plan_service
-from .clock import to_minutes
+from .clock import format_duration, monday_of, to_minutes
 
 EXTRA_MINUTES = 10
 
@@ -89,4 +89,74 @@ def steer(user, block, action, now):
         busy = [(block.day, minute, max(block.end_minute, minute + 1))]
         _version, message = autopilot.move(user, [block], now, f"Moved {block.title}", busy)
         return message
+    return None
+
+
+# --- When the day changes ------------------------------------------------------------
+
+
+def blocks_today(user, now):
+    plan = plan_service.get_plan(user, monday_of(now.date()))
+    return plan_service.version_blocks(plan_service.current_version(plan), now.date())
+
+
+def change_day(user, now, reason, start=None, end=None):
+    """Refit the week. With times, that part of today stays busy in every later plan too."""
+    busy = []
+    if start is not None:
+        busy = [(now.date(), start, end)]
+        for block in blocks_today(user, now):
+            begun = block.started_at or block.start_minute < to_minutes(now)
+            overlaps = block.start_minute < end and start < block.end_minute
+            if block.kind == "work" and block.status == "planned" and begun and overlaps:
+                block.status, block.started_at = "missed", None
+        db.session.flush()
+    plan_service.generate_plan(user, monday_of(now.date()), reason=reason, busy=busy)
+
+
+def free_again(user, now, block_id=None):
+    """End one busy time today, the nearest if none is named, and use the time that comes back.
+
+    Other busy times stay. False if there was nothing to end.
+    """
+    minute = to_minutes(now)
+    block = next((
+        b for b in blocks_today(user, now)
+        if b.kind == "busy" and b.end_minute > minute and block_id in (None, b.id)
+    ), None)
+    if block is None:
+        return False
+    if block.start_minute < minute:
+        block.end_minute = minute
+    else:
+        db.session.delete(block)
+    db.session.flush()
+    plan_service.generate_plan(user, monday_of(now.date()), reason="Free again")
+    return True
+
+
+def work_ahead(user, now):
+    left = guide_service.progress(blocks_today(user, now))["left"]
+    return sum(block.minutes for block in left)
+
+
+def save_mood(user, now, form):
+    """Store how today feels. A tired day gets less work. Returns a message or None."""
+    day = now.date()
+    mood = check_in_for(user, day) or CheckIn(user_id=user.id, checked_on=day)
+    was_tired = plan_service.is_tired(user, day)
+    form.populate_obj(mood)
+    db.session.add(mood)
+    db.session.commit()
+    if plan_service.is_tired(user, day) == was_tired or not blocks_today(user, now):
+        return None
+    before = work_ahead(user, now)
+    plan_service.generate_plan(
+        user, monday_of(day), reason="More energy" if was_tired else "Low energy"
+    )
+    change = work_ahead(user, now) - before
+    if change < 0 and not was_tired:
+        return f"I took {format_duration(-change)} of work off today."
+    if change > 0 and was_tired:
+        return f"I put {format_duration(change)} of work back into today."
     return None

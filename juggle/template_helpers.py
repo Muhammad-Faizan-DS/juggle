@@ -76,6 +76,10 @@ def role_icon(role):
     return ROLE_ICONS.get(pack.name if pack else "", "star")
 
 
+def block_icon(block):
+    return "clock" if block.kind == "busy" else role_icon(block.user_role)
+
+
 def sleeps(day, today):
     """Count days the way people picture them."""
     days = (day - today).days
@@ -114,6 +118,7 @@ def shared_values():
 
 def register_template_helpers(app):
     app.add_template_filter(role_icon)
+    app.add_template_filter(block_icon)
     app.add_template_filter(sleeps)
     app.add_template_filter(my_time)
     app.jinja_env.globals.update(OPTION_ICONS=OPTION_ICONS, RESOURCE_ICONS=RESOURCE_ICONS)

@@ -9,7 +9,6 @@ from sqlalchemy.orm import joinedload
 from ..extensions import db
 from ..forms import CheckInForm, DayChangedForm, FocusForm, ReviewForm
 from ..models import (
-    CheckIn,
     CoachComment,
     PlanAdjustment,
     PlanVersion,
@@ -90,11 +89,9 @@ def tasks_still_open(day):
 def save_check_in():
     form = CheckInForm()
     if form.validate_on_submit():
-        day = local_now(g.user).date()
-        check_in = day_service.check_in_for(g.user, day) or CheckIn(user_id=g.user.id, checked_on=day)
-        form.populate_obj(check_in)
-        db.session.add(check_in)
-        db.session.commit()
+        message = day_service.save_mood(g.user, local_now(g.user), form)
+        if message:
+            flash(message, "info")
     else:
         flash_errors(form)
     return redirect(url_for("plans.today"))
@@ -195,16 +192,20 @@ def day_changed():
     """Rebuild the rest of the week after something unexpected."""
     form = DayChangedForm()
     if form.validate_on_submit():
-        day = local_now(g.user).date()
-        lost = []
-        if form.start_time.data:
-            lost = [(day, to_minutes(form.start_time.data), to_minutes(form.end_time.data))]
-        plan_service.generate_plan(
-            g.user, monday_of(day), reason=form.reason.data, unavailable=lost
-        )
+        day_service.change_day(g.user, local_now(g.user), form.reason.data, *form.busy_minutes())
         flash("All moved. Here is what to do now.", "success")
         return redirect(url_for("plans.today"))
     return render_template("plans/day_changed.html", form=form, now=local_now(g.user))
+
+
+@bp.post("/blocks/<int:block_id>/free")
+@login_required
+def free_again(block_id):
+    if day_service.free_again(g.user, local_now(g.user), block_id):
+        flash("Welcome back. I used the time that came free.", "success")
+    else:
+        flash("That busy time is already over.", "info")
+    return redirect(safe_next(url_for("plans.today")))
 
 
 # --- Week ----------------------------------------------------------------------

@@ -86,12 +86,16 @@ Without `DATABASE_URL`, Vercel uses a temporary SQLite file that is lost on ever
 
 1. Free time = waking or available hours, minus commitments, routines and the buffer.
 2. Work due this week is placed first, earliest deadline first.
-3. The time left is shared between roles by priority. The focus role counts triple.
+3. The time left is shared between roles by priority. The focus role counts triple. Low
+   priority tasks without a close due date come after a role's suggested activities.
 4. Work is split into blocks and spread over the week, before deadlines, in task order,
    and in the person's best hours where possible.
 
 ## How Juggle leads
 
+- Busy time stays in the plan as its own block, so later changes work around it until the
+  person says they are free again.
+- At energy 1 or 2, today gets at most two hours of work, unless more is due.
 - `juggle/services/autopilot.py` keeps the plan current whenever Now or Week is opened. It
   plans the week if there is no plan. Work left unstarted until its last 15 minutes is
   moved. It also starts, extends and finishes the work in progress.
@@ -105,7 +109,7 @@ Juggle is an [MCP](https://modelcontextprotocol.io) server at `/mcp`. A person c
 from **Me > Connect your AI**, pastes it in their AI app, logs in to Juggle and says whether the
 app may only look or also help. The AI app does the thinking; Juggle itself still uses no AI.
 
-- `services/ai_tools.py` has the 15 tools, such as `get_now`, `add_task` and `replan_today`. New
+- `services/ai_tools.py` has the 16 tools, such as `get_now`, `add_task` and `replan_today`. New
   records go through the same forms as the website. No tool deletes anything, and "What I did"
   shows what an app added or changed.
 - `services/ai_access.py` handles access (OAuth 2.1 with PKCE). The app never sees the password.

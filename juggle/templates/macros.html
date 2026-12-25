@@ -134,7 +134,7 @@
 {% macro block_sheet(id, block, today, next, latest=True) %}
 {% set color = block.user_role.color if block.user_role else "#7a7f92" %}
 <div popover id="{{ id }}" class="sheet" style="--role: {{ color }}">
-  {{ pebble(block.user_role|role_icon if block.user_role else "star", color, "big") }}
+  {{ pebble(block|block_icon, color, "big") }}
   <h2>{{ block.title }}</h2>
   <p>{{ block.day.strftime("%A") }}, {{ block.start_minute|clock }} to {{ block.end_minute|clock }}{% if block.user_role %} · {{ block.user_role.name }}{% endif %}</p>
   {% if block.kind == "work" and latest and block.day <= today %}<div class="row center">
@@ -143,7 +143,8 @@
     {{ post_button(url_for("plans.update_block", block_id=block.id, status="done"), "Done", "go", next=next, live="catch", color=color, glyph="check", name="Mark " ~ block.title ~ " done") }}
     {% elif block.status == "missed" %}{{ post_button(url_for("plans.update_block", block_id=block.id, status="done"), "I did do this", "go", next=next, live="catch", color=color, glyph="check") }}
     {% else %}{{ post_button(url_for("plans.update_block", block_id=block.id, status="planned"), "Undo", "quiet", next=next, live="yes", name="Undo " ~ block.title) }}{% endif %}
-  </div>{% elif block.kind == "work" and latest %}<p class="muted">You can finish this one on {{ block.day.strftime("%A") }}.</p>{% endif %}
+  </div>{% elif block.kind == "busy" and latest and block.day == today %}<div class="row center">{{ post_button(url_for("plans.free_again", block_id=block.id), "I'm free again", "go", next=next, live="yes") }}</div>
+  {% elif block.kind == "work" and latest %}<p class="muted">You can finish this one on {{ block.day.strftime("%A") }}.</p>{% endif %}
 </div>
 {% endmacro %}
 

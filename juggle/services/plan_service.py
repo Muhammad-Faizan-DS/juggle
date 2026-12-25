@@ -8,6 +8,7 @@ from sqlalchemy.orm import joinedload
 from ..extensions import db
 from ..models import (
     AvailabilityWindow,
+    CheckIn,
     ContentItem,
     FixedCommitment,
     Notification,
@@ -29,6 +30,9 @@ from .clock import local_now, monday_of, to_minutes
 
 KEEP_FOCUS = object()
 WEAK_COMPLETION = 0.6
+LOW_ENERGY = 2
+TIRED_DAY_MINUTES = 120  # the most work a tired day asks for, unless more is due
+LOW_PRIORITY = 2
 
 
 def active_roles(user):
@@ -57,6 +61,13 @@ def current_version(plan):
     )
 
 
+def is_tired(user, day):
+    energy = db.session.scalar(
+        select(CheckIn.energy).where(CheckIn.user_id == user.id, CheckIn.checked_on == day)
+    )
+    return energy is not None and energy <= LOW_ENERGY
+
+
 def version_blocks(version, day=None):
     if version is None:
         return []
@@ -74,7 +85,7 @@ def version_blocks(version, day=None):
 class WeekBuilder:
     """Gathers one user's week, runs the engine and saves a new version."""
 
-    def __init__(self, user, plan, previous, unavailable=()):
+    def __init__(self, user, plan, previous, unavailable=(), busy=()):
         self.user = user
         self.plan = plan
         self.profile = user.profile
@@ -87,6 +98,8 @@ class WeekBuilder:
         self.unavailable = list(unavailable)
         self.warnings = []
         self.kept = [b for b in version_blocks(previous) if self.is_kept(b)]
+        for day, start, end in busy:
+            self.add_busy(day, start, end)
         self.done_counts = Counter(
             (b.user_role_id, b.task_id, b.title) for b in self.kept if b.status == "done"
         )
@@ -97,9 +110,23 @@ class WeekBuilder:
     # --- What is already fixed -------------------------------------------------
 
     def is_kept(self, block):
-        """Finished work, work in progress and the past stay where they are."""
+        """Finished work, work in progress, busy time and the past stay where they are.
+
+        So does moved work, or the next plan would put something back in the same spot.
+        """
         started = (block.day, block.start_minute) < (self.today, self.now_minute)
-        return block.status == "done" or bool(block.started_at) or started
+        settled = block.status in ("done", "missed") or block.kind == "busy"
+        return settled or bool(block.started_at) or started
+
+    def add_busy(self, day, start, end):
+        """Keep busy time as a block, joined with busy time it touches."""
+        for block in [b for b in self.kept if b.kind == "busy" and b.day == day]:
+            if block.start_minute <= end and start <= block.end_minute:
+                start, end = min(start, block.start_minute), max(end, block.end_minute)
+                self.kept.remove(block)
+        self.kept.append(TimeBlock(
+            title="Busy", kind="busy", day=day, start_minute=start, end_minute=end, status="planned",
+        ))
 
     def for_roles(self, model, *conditions):
         query = select(model).where(model.user_role_id.in_(self.role_ids), *conditions)
@@ -162,7 +189,7 @@ class WeekBuilder:
             )
         return {weekday: custom.get(weekday, default) for weekday in range(7)}
 
-    def free_days(self, fixed):
+    def free_days(self, fixed, items):
         windows = self.windows_by_weekday()
         rest_days = self.rule_values("rest_day")
         stop_hours = self.rule_values("no_work_after")
@@ -179,10 +206,17 @@ class WeekBuilder:
                 busy.append((0, self.now_minute))
             if stop_hours:
                 busy.append((min(stop_hours) * 60, planner.DAY_END))
+            limits = [hours * 60 for hours in max_hours]
+            if day == self.today and is_tired(self.user, day):
+                due = sum(item.minutes for item in items if planner.is_due(item, day))
+                limits.append(max(TIRED_DAY_MINUTES, due))
             limit = None
-            if max_hours:
-                worked = sum(b.minutes for b in self.kept if b.day == day and b.kind == "work")
-                limit = max(0, min(max_hours) * 60 - worked)
+            if limits:
+                worked = sum(
+                    b.minutes for b in self.kept
+                    if b.day == day and b.kind == "work" and b.status != "missed"
+                )
+                limit = max(0, min(limits) - worked)
             day_windows = [] if day.weekday() in rest_days else merge(windows[day.weekday()])
             days.append(
                 planner.make_day(day, day_windows, busy, self.profile.buffer_percent, limit)
@@ -239,6 +273,7 @@ class WeekBuilder:
                     planner.WorkItem(
                         task.user_role_id, task.title, remaining, task.due_date, task.id,
                         depends_on=tuple(d.depends_on_id for d in task.dependencies),
+                        can_wait=task.priority <= LOW_PRIORITY,
                     )
                 )
             elif logged[task.id] >= task.estimated_minutes:
@@ -253,7 +288,10 @@ class WeekBuilder:
             return []
         done = self.done_counts[(task.user_role_id, task.id, task.title)]
         return [
-            planner.WorkItem(task.user_role_id, task.title, rule.minutes, task_id=task.id)
+            planner.WorkItem(
+                task.user_role_id, task.title, rule.minutes, task_id=task.id,
+                can_wait=task.priority <= LOW_PRIORITY,
+            )
             for _ in range(rule.times_per_week - done)
         ]
 
@@ -291,7 +329,9 @@ class WeekBuilder:
                 items.append(planner.WorkItem(role.id, suggestion.title, suggestion.minutes))
                 missing_minutes -= suggestion.minutes
         if missing_minutes >= planner.MIN_SESSION:
-            items.append(planner.WorkItem(role.id, f"{role.name}: focus time", missing_minutes))
+            items.append(planner.WorkItem(
+                role.id, f"{role.name}: focus time", missing_minutes, can_wait=True
+            ))
         return items
 
     def weekly_request(self, role, fixed_minutes, done_minutes):
@@ -344,7 +384,7 @@ class WeekBuilder:
             requests.append(planner.RoleRequest(role.id, wanted, role.priority))
 
         result = planner.build_schedule(
-            self.free_days(fixed), items, requests,
+            self.free_days(fixed, items), items, requests,
             block_minutes=self.profile.block_minutes,
             peak_energy=self.profile.peak_energy,
             focus_role_id=self.plan.focus_role_id,
@@ -439,8 +479,11 @@ def merge(windows):
     return merged
 
 
-def generate_plan(user, week_start, focus_role_id=KEEP_FOCUS, reason=None, unavailable=()):
-    """Create the next version of a week's plan and commit it."""
+def generate_plan(user, week_start, focus_role_id=KEEP_FOCUS, reason=None, unavailable=(), busy=()):
+    """Create the next version of a week's plan and commit it.
+
+    `unavailable` only counts for this version. `busy` stays in the plan as blocks.
+    """
     take_turn(user.id)
     plan = get_plan(user, week_start)
     if plan is None:
@@ -452,9 +495,9 @@ def generate_plan(user, week_start, focus_role_id=KEEP_FOCUS, reason=None, unava
         plan.focus_role_id = focus_role_id
     previous = current_version(plan)
     number = previous.number + 1 if previous else 1
-    version = WeekBuilder(user, plan, previous, unavailable).build(number)
+    version = WeekBuilder(user, plan, previous, unavailable, busy).build(number)
     if reason:
-        lost = sum(end - start for _day, start, end in unavailable)
+        lost = sum(end - start for _day, start, end in [*unavailable, *busy])
         db.session.add(
             PlanAdjustment(plan_version_id=version.id, reason=reason, lost_minutes=lost)
         )

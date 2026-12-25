@@ -42,7 +42,8 @@
   {% elif step.kind in ("next", "busy") %}
     <p class="ready"><b data-left>{{ (step.until - minute)|duration }}</b> {{ "until we go on" if step.kind == "next" else "to go" }}</p>
     <div class="row">{% if step.kind == "next" and block.kind == "work" %}{{ steer("start", "Start it now", "huge" if step.title == "Take a break" else "go huge", "play") }}{% endif %}
-    <button type="button" class="huge" data-remind hidden>{{ ui.icon("bell") }}Tell me when</button></div>
+    <button type="button" class="huge" data-remind hidden>{{ ui.icon("bell") }}Tell me when</button>
+    {% if block.kind == "busy" %}{{ ui.post_button(url_for("plans.free_again", block_id=block.id), "I'm free again", "huge", live="yes") }}{% endif %}</div>
   {% elif step.kind == "confirm" %}
     <div class="row">{{ ui.post_button(url_for("plans.complete_task", task_id=item.id), "Yes, finished", "go huge", live="catch", color=item.user_role.color, glyph="check") }}
     {{ ui.post_button(url_for("plans.more_time", task_id=item.id), "Not yet", "huge", live="yes") }}</div>

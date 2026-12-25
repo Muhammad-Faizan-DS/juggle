@@ -338,3 +338,19 @@ def test_apps_only_reach_their_own_person(demo, coach, connect):
     assert db.session.get(m.Task, find("tasks")).title == title
     assert title not in json.dumps(coach_app.use("list_tasks"))
     assert DEMO_EMAIL not in json.dumps([coach_app.use("get_now"), coach_app.use("list_roles")])
+
+
+def test_busy_time_and_one_off_events(demo, connect, set_clock):
+    set_clock(datetime(2027, 1, 4, 12, 0))
+    ask = connect()
+    planned = ask.use("replan_today", reason="Dentist", busy_from="14:00", busy_until="15:30")["blocks"]
+    assert [(b["from"], b["to"]) for b in planned if b["kind"] == "busy"] == [("14:00", "15:30")]
+    ask.use("add_task", title="Call bank", role="Personal", minutes=30)
+    later = ask.use("get_schedule")["blocks"]
+    assert not [b for b in later if b["kind"] == "work" and b["status"] == "planned" and "14:00" < b["to"] and b["from"] < "15:30"]
+    assert not [b for b in ask.use("end_busy")["blocks"] if b["kind"] == "busy"]
+    assert "no busy time" in ask.use("end_busy")
+    event = {"title": "Wedding", "role": "Personal", "starts": "10:00", "ends": "12:00", "first_date": "2027-01-09", "last_date": "2027-01-09"}
+    assert ask.use("add_commitment", day="Saturday", **event)["once_on"] == "2027-01-09"
+    assert "no Monday" in ask.use("add_commitment", day="Monday", **event)
+    assert "message" in ask.use("check_in", energy=1)

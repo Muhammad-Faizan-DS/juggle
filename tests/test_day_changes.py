@@ -1,0 +1,162 @@
+"""Busy time, tired days, low priority and one-off events."""
+from datetime import datetime
+
+import pytest
+from sqlalchemy import select
+
+from juggle import models as m
+from juggle.extensions import db
+from juggle.services import plan_service
+from juggle.services.clock import monday_of
+from juggle.services.guide_service import next_step
+
+NOW = datetime(2027, 1, 4, 12, 0)
+TODAY = NOW.date()
+
+
+def today(user):
+    plan = plan_service.get_plan(user, monday_of(TODAY))
+    return plan_service.version_blocks(plan_service.current_version(plan), TODAY)
+
+
+def work_between(user, start, end):
+    return [
+        b for b in today(user) if b.kind == "work" and b.status == "planned"
+        and b.start_minute < end * 60 and start * 60 < b.end_minute
+    ]
+
+
+def busy(user):
+    return [(b.start_minute / 60, b.end_minute / 60) for b in today(user) if b.kind == "busy"]
+
+
+def be_busy(client, start, end):
+    client.post("/day-changed", data={"reason": "Dentist", "start_time": start, "end_time": end})
+
+
+def finish_a_task(client, user):
+    task = db.session.scalars(
+        select(m.Task).join(m.UserRolePack).where(m.UserRolePack.user_id == user.id, m.Task.status == "open")
+    ).first()
+    client.post(f"/tasks/{task.id}/complete")
+
+
+def test_busy_time_survives_every_later_plan(demo, client, set_clock):
+    set_clock(NOW)
+    be_busy(client, "14:00", "17:00")
+    for change in range(3):
+        finish_a_task(client, demo)
+        assert busy(demo) == [(14, 17)]
+        assert not work_between(demo, 14, 17)
+    set_clock(datetime(2027, 1, 4, 15, 0))
+    page = client.get("/today").text
+    assert "You&#39;re busy" in page or "You're busy" in page
+    assert "free again" in page
+
+
+def test_busy_time_is_joined(demo, client, set_clock):
+    set_clock(NOW)
+    for start, end in (("14:00", "15:00"), ("14:30", "16:00"), ("18:00", "19:00"), ("14:00", "15:00")):
+        be_busy(client, start, end)
+    assert busy(demo) == [(14, 16), (18, 19)]
+
+
+def test_work_already_going_stops_for_busy_time(demo, client, set_clock):
+    block = next(b for b in today(demo) if b.kind == "work")
+    set_clock(datetime(2027, 1, 4, block.start_minute // 60, block.start_minute % 60 + 5))
+    client.post(f"/blocks/{block.id}/start")
+    be_busy(client, "08:00", "20:00")
+    assert not work_between(demo, 8, 20)
+
+
+def test_free_again_gives_the_time_back(demo, client, set_clock):
+    set_clock(NOW)
+    be_busy(client, "12:00", "18:00")
+    be_busy(client, "19:00", "20:00")
+    assert not work_between(demo, 12, 18)
+    set_clock(datetime(2027, 1, 4, 13, 0))
+    first = next(b.id for b in today(demo) if b.kind == "busy")
+    client.post(f"/blocks/{first}/free")
+    assert busy(demo) == [(12, 13), (19, 20)] and work_between(demo, 13, 18)
+    assert "already over" in client.post(f"/blocks/{first}/free", follow_redirects=True).text
+    later = [b.id for b in today(demo) if b.kind == "busy"][1]
+    client.post(f"/blocks/{later}/free")
+    assert busy(demo) == [(12, 13)]
+
+
+def test_nobody_else_can_end_your_busy_time(demo, coach, client, set_clock):
+    set_clock(NOW)
+    be_busy(client, "14:00", "15:00")
+    block = next(b.id for b in today(demo) if b.kind == "busy")
+    coach.post(f"/blocks/{block}/free")
+    assert busy(demo) == [(14, 15)]
+
+
+def test_work_moved_away_does_not_come_back_to_the_same_time(demo, client, set_clock):
+    block = next(b for b in today(demo) if b.kind == "work")
+    start, end = block.start_minute, block.end_minute
+    set_clock(datetime(2027, 1, 4, start // 60, start % 60))
+    client.post(f"/blocks/{block.id}/later")
+    finish_a_task(client, demo)
+    assert not work_between(demo, start / 60, end / 60)
+
+
+def test_a_tired_day_gets_less_work_and_keeps_what_is_due(demo, client, set_clock):
+    set_clock(datetime(2027, 1, 4, 7, 0))
+    client.post("/day-changed", data={"reason": "Start"})
+    def minutes():
+        return sum(b.minutes for b in work_between(demo, 0, 24))
+    normal = minutes()
+    assert normal > 120
+    page = client.post("/check-in", data={"energy": "1"}, follow_redirects=True).text
+    assert minutes() <= 120 and "of work off today" in page
+    client.post("/day-changed", data={"reason": "Shuffle"})
+    assert minutes() <= 120
+    role = demo.life_roles[0]
+    db.session.add(m.Task(user_role_id=role.id, title="Due today", estimated_minutes=180, due_date=TODAY))
+    db.session.commit()
+    client.post("/day-changed", data={"reason": "Shuffle"})
+    assert sum(b.minutes for b in work_between(demo, 0, 24) if b.title == "Due today") == 180
+    client.post("/check-in", data={"energy": "4"})
+    assert minutes() > 180
+
+
+@pytest.mark.parametrize("energy, versions", [("3", 0), ("2", 1)])
+def test_only_a_tired_day_changes_the_plan(demo, client, energy, versions):
+    before = plan_service.current_version(plan_service.get_plan(demo, TODAY)).number
+    client.post("/check-in", data={"energy": energy})
+    client.post("/check-in", data={"energy": energy})
+    assert plan_service.current_version(plan_service.get_plan(demo, TODAY)).number == before + versions
+
+
+def test_low_priority_work_waits_for_suggestions(demo, client):
+    """The lowest task must not take a slot that a suggested activity had."""
+    def exercise():
+        plan = plan_service.get_plan(demo, TODAY)
+        blocks = plan_service.version_blocks(plan_service.current_version(plan))
+        return [(b.day, b.start_minute) for b in blocks if b.title == "Exercise"]
+    client.post("/day-changed", data={"reason": "Start"})
+    before = exercise()
+    assert before
+    role = next(r for r in demo.life_roles if r.name == "Personal")
+    db.session.add(m.Task(user_role_id=role.id, title="Sort photos", estimated_minutes=30, priority=1))
+    db.session.commit()
+    client.post("/day-changed", data={"reason": "New task"})
+    assert exercise()[:1] == before[:1]
+
+
+def test_one_off_events(demo, client):
+    role = demo.life_roles[0]
+    event = {"title": "Wedding", "user_role_id": role.id, "weekday": "5", "start_time": "10:00",
+             "end_time": "12:00", "starts_on": "2027-01-09", "ends_on": "2027-01-09"}
+    wrong = client.post("/manage/commitments/new", data=event | {"weekday": "2"})
+    assert "There is no Wednesday between these dates." in wrong.text
+    client.post("/manage/commitments/new", data=event)
+    assert "Sat 09 Jan 2027, once" in client.get("/manage/commitments").text
+    item = db.session.scalar(select(m.FixedCommitment).filter_by(title="Wedding"))
+    assert item.occurs_on(datetime(2027, 1, 9).date()) and not item.occurs_on(datetime(2027, 1, 16).date())
+
+
+def test_the_guide_puts_busy_first():
+    busy_now = m.TimeBlock(kind="busy", title="Busy", status="planned", start_minute=700, end_minute=800)
+    assert next_step(NOW, object(), [busy_now], unsure=m.Task(title="Essay")).kind == "busy"

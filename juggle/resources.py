@@ -5,6 +5,7 @@ means adding a description here, not another copy of four views and templates.
 """
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 
 from sqlalchemy import func, select
 
@@ -94,6 +95,15 @@ def check_times(data, _record, _user):
     if data.get("starts_on") and data.get("ends_on") and data["ends_on"] < data["starts_on"]:
         return {"ends_on": "The last date cannot be before the first date."}
     return {}
+
+
+def check_commitment(data, record, user):
+    problems = check_times(data, record, user)
+    first, last = data["starts_on"], data["ends_on"]
+    if not problems and first and last:
+        if first + timedelta(days=(data["weekday"] - first.weekday()) % 7) > last:
+            return {"weekday": f"There is no {WEEKDAYS[data['weekday']]} between these dates."}
+    return problems
 
 
 def check_rule(data, _record, _user):
@@ -240,8 +250,8 @@ ALL_RESOURCES = [
         Field("start_time", "Starts", "time"), Field("end_time", "Ends", "time"),
         Field("location", "Place", required=False),
         Field("starts_on", "First date", "date", False), Field("ends_on", "Last date", "date", False),
-    ), ("title", "user_role", "weekday", "start_time", "end_time"), VIA_ROLE,
-        "Classes, shifts and meetings that happen at a set time.", check_times),
+    ), ("title", "user_role", "happens", "start_time", "end_time"), VIA_ROLE,
+        "Classes, shifts and meetings that happen at a set time.", check_commitment),
     Resource("routines", m.Routine, "routine", "Routines", "Time", (
         Field("name", "Name", limit=80), ROLE_FIELD,
         Field("days", "Days", "choice", choices=options("daily", "weekdays", "weekends")),

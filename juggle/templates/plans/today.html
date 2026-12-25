@@ -6,7 +6,7 @@
   {% for part in ("edge", "fill") %}<svg class="track{{ " top-layer" if part == "fill" }}" viewBox="0 0 140 110" preserveAspectRatio="none" aria-hidden="true"><path class="{{ part }}" d="{{ 'M0 55C26 30 46 25 70 25s44 5 70 30' if loop_up else 'M0 55C26 80 46 85 70 85s44-5 70-30' }}"/></svg>{% endfor %}
   <button type="button" class="stop" popovertarget="block-{{ block.id }}">
     {% if here %}{{ ui.dollop() }}{% endif %}
-    <span class="node">{{ ui.icon("check" if block.status == "done" else role|role_icon if role else "star") }}</span>
+    <span class="node">{{ ui.icon("check" if block.status == "done" else block|block_icon) }}</span>
     <span class="label"><small>{{ block.start_minute|clock }} · {{ (block.end_minute - block.start_minute)|duration }}{% if block.status == "missed" %} · moved{% endif %}</small><strong>{{ block.title }}</strong></span>
   </button>
   {{ ui.block_sheet("block-" ~ block.id, block, now.date(), url_for("plans.today")) }}
@@ -40,7 +40,7 @@
   <div><section class="card sunny" data-region="energy">{{ ui.lid("How's your energy?", "face") }}
     <form method="post" action="{{ url_for('plans.save_check_in') }}" class="faces" data-live="yes">{{ ui.csrf() }}
     {% for value, label in [(1, "Empty"), (2, "Low"), (3, "Okay"), (4, "Good"), (5, "Full")] %}<button name="energy" value="{{ value }}" class="face-button" aria-pressed="{{ 'true' if check_in and check_in.energy == value else 'false' }}">{{ ui.face(value) }}{{ label }}</button>{% endfor %}</form>
-    <p class="muted">{% if check_in and check_in.energy <= 2 %}Got it. I'll only ask for 10 minutes at a time.{% else %}Tap if it's a tired day and I'll ask for less.{% endif %}</p></section>
+    <p class="muted">{% if check_in and check_in.energy <= 2 %}Got it. Less work today, and only 10 minutes at a time.{% else %}Tap if it's a tired day and I'll move work off today.{% endif %}</p></section>
 
   {% if routines %}<section class="card mint" data-region="routines">{{ ui.lid("Habits", "loop", (logged|length ~ " of " ~ routines|length)) }}<div class="habits">
   {% for routine in routines %}{% set on = routine.id in logged %}

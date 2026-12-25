@@ -28,6 +28,7 @@ from wtforms.widgets import CheckboxInput, ColorInput, ListWidget
 
 from .extensions import db
 from .resources import BY_MODEL
+from .services.clock import to_minutes
 
 EMAIL_PATTERN = Regexp(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", message="Enter a valid email address.")
 
@@ -144,6 +145,12 @@ class DayChangedForm(Form):
         elif end is not None and end <= start:
             self.end_time.errors = ["End must be later than start."]
         return not self.end_time.errors
+
+    def busy_minutes(self):
+        """(start, end) in minutes, or nothing when no times were given."""
+        if self.start_time.data is None:
+            return ()
+        return to_minutes(self.start_time.data), to_minutes(self.end_time.data)
 
 
 class CheckInForm(Form):

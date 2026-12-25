@@ -1,14 +1,14 @@
 """Decides the one thing to show on Now, so the person never has to choose.
 
-The rules run top to bottom and the first match wins: no plan, work in progress, a task
+The rules run top to bottom and the first match wins: no plan, work in progress, busy, a task
 to confirm, planned work, a post, a routine, a class or shift, free time, end of the day.
 """
 from dataclasses import dataclass
 
 from .clock import format_duration, format_minute, to_minutes
+from .plan_service import LOW_ENERGY
 
 SUNDAY = 6
-LOW_ENERGY = 2
 SHORT_START = 10
 SHORT_BREAK = 20
 ROUTINE_WINDOW = 120  # a routine is offered for two hours, then the day moves on
@@ -61,6 +61,10 @@ def next_step(now, version, blocks, routines=(), logged=(), check_in=None, posts
     for block in waiting:
         if block.started_at:
             return Step("doing", block.title, "Only this. I'll tell you when to stop.",
+                        block, until=block.end_minute)
+    for block in blocks:
+        if block.kind == "busy" and block.start_minute <= minute < block.end_minute:
+            return Step("busy", "You're busy", "Take your time. I'll have the next thing ready.",
                         block, until=block.end_minute)
     if unsure:
         return Step("confirm", f"Is “{unsure.title}” finished?", "If not, I'll book more time.",
