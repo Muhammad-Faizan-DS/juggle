@@ -13,23 +13,19 @@ from ..models import (
     CoachComment,
     PlanAdjustment,
     PlanVersion,
-    PlatformPost,
-    Routine,
     RolePack,
     RoutineLog,
     Task,
-    TimeBlock,
     WeeklyReview,
 )
 from ..resources import RESOURCES
-from ..services import autopilot, content_service, guide_service, plan_service, rewards
+from ..services import autopilot, content_service, day_service, guide_service, plan_service, rewards
 from ..services.activity import record
 from ..services.clock import local_now, monday_of, to_minutes
 from .helpers import flash_errors, login_required, safe_next
 
 bp = Blueprint("plans", __name__)
 MAX_WEEKS_AHEAD = 8
-EXTRA_MINUTES = 10
 RECENT_CHANGES = 6
 
 
@@ -57,57 +53,28 @@ def home():
 # --- Today ---------------------------------------------------------------------
 
 
-def posts_due(day):
-    """Posts for today that are not out yet."""
-    rows = db.session.scalars(RESOURCES["posts"].query(g.user).order_by(PlatformPost.scheduled_at))
-    return [p for p in rows if p.scheduled_at.date() == day and p.status != "published"]
-
-
-def check_in_for(day):
-    return db.session.scalar(
-        select(CheckIn).where(CheckIn.user_id == g.user.id, CheckIn.checked_on == day)
-    )
-
-
 @bp.get("/today")
 @login_required
 def today():
     """The guide. Opening it also catches the plan up with the clock."""
     now = local_now(g.user)
     day = now.date()
-    version, message = autopilot.follow(g.user, now)
-    if message:
-        flash(message, "info")
+    today = day_service.look(g.user, now, tasks_still_open(day))
+    if today.message:
+        flash(today.message, "info")
     deadlines = db.session.scalars(
         RESOURCES["tasks"].query(g.user)
         .options(joinedload(Task.user_role))
         .where(Task.status == "open", Task.due_date <= day + timedelta(days=7))
         .order_by(Task.due_date)
     ).all()
-    routines = [
-        routine for routine in db.session.scalars(
-            RESOURCES["routines"].query(g.user).where(Routine.is_active)
-        ) if routine.occurs_on(day)
-    ]
-    logged = set(
-        db.session.scalars(select(RoutineLog.routine_id).where(
-            RoutineLog.logged_on == day, RoutineLog.routine_id.in_([r.id for r in routines])
-        ))
-    )
-    week_blocks = plan_service.version_blocks(version)
-    blocks = [block for block in week_blocks if block.day == day]
-    tomorrow = [block for block in week_blocks if block.day == day + timedelta(days=1)]
-    check_in, posts = check_in_for(day), posts_due(day)
-    step = guide_service.next_step(
-        now, version, blocks, routines, logged, check_in, posts,
-        unsure=autopilot.task_to_confirm(week_blocks, day, tasks_still_open(day)),
-        tomorrow=tomorrow[0] if tomorrow else None,
-    )
+    step = today.step
     return render_template(
-        "plans/today.html", now=now, minute=to_minutes(now), version=version, blocks=blocks,
-        tomorrow=tomorrow, deadlines=deadlines, posts=posts, routines=routines, logged=logged, check_in=check_in,
+        "plans/today.html", now=now, minute=to_minutes(now), version=today.version,
+        blocks=today.blocks, tomorrow=today.tomorrow, deadlines=deadlines, posts=today.posts,
+        routines=today.routines, logged=today.logged, check_in=today.check_in,
         step=step, seconds_left=step.until * 60 - to_minutes(now) * 60 - now.second,
-        progress=guide_service.progress(blocks),
+        progress=guide_service.progress(today.blocks),
         week=rewards.week(g.user, day) if step.kind in ("done", "review") else [],
     )
 
@@ -124,7 +91,7 @@ def save_check_in():
     form = CheckInForm()
     if form.validate_on_submit():
         day = local_now(g.user).date()
-        check_in = check_in_for(day) or CheckIn(user_id=g.user.id, checked_on=day)
+        check_in = day_service.check_in_for(g.user, day) or CheckIn(user_id=g.user.id, checked_on=day)
         form.populate_obj(check_in)
         db.session.add(check_in)
         db.session.commit()
@@ -137,10 +104,7 @@ def save_check_in():
 @login_required
 def complete_task(task_id):
     task = RESOURCES["tasks"].find(g.user, task_id) or abort(404)
-    task.status = "done"
-    record(g.user, "finished", f"task: {task}")
-    db.session.commit()
-    autopilot.refresh(g.user, local_now(g.user), f"Finished {task.title}")
+    autopilot.finish_task(g.user, task, local_now(g.user))
     return redirect(safe_next(url_for("plans.today")))
 
 
@@ -193,16 +157,12 @@ def log_routine(routine_id):
 
 def live_block_or_none(block_id):
     """The person's own work block, or None (with a message) if it cannot change now."""
-    block = db.session.get(TimeBlock, block_id)
-    if block is None or block.plan_version.plan.user_id != g.user.id or block.kind != "work":
+    block, problem = day_service.find_block(g.user, block_id, local_now(g.user))
+    if block is None:
         abort(404)
-    if plan_service.current_version(block.plan_version.plan).id != block.plan_version_id:
-        flash("Your plan just changed. Here is the latest.", "info")
-    elif block.day > local_now(g.user).date():
-        flash("You can do this once the day arrives.", "info")
-    else:
-        return block
-    return None
+    if problem:
+        flash(problem, "info")
+    return None if problem else block
 
 
 @bp.post("/blocks/<int:block_id>/<any(planned, done, missed):status>")
@@ -223,16 +183,8 @@ def steer_block(block_id, action):
     block, now = live_block_or_none(block_id), local_now(g.user)
     if block is None or block.status != "planned" or block.day != now.date():
         return redirect(url_for("plans.today"))
-    minute = to_minutes(now)
-    if action == "start" and block.started_at is None:
-        minutes = guide_service.session_minutes(block, minute, check_in_for(block.day))
-        if not autopilot.start(block, now, max(1, minutes)):
-            flash("Something else starts in a moment, so wait for that.", "info")
-    elif action == "extend":
-        autopilot.extend(block, now, EXTRA_MINUTES)
-    elif action == "later":
-        busy = [(block.day, minute, max(block.end_minute, minute + 1))]
-        _version, message = autopilot.move(g.user, [block], now, f"Moved {block.title}", busy)
+    message = day_service.steer(g.user, block, action, now)
+    if message:
         flash(message, "info")
     return redirect(url_for("plans.today"))
 

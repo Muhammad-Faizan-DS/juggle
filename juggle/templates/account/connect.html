@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Connect your AI{% endblock %}
+{% block content %}
+{{ ui.back(url_for("account.me"), "Me") }}
+{% call ui.place("Connect your AI", "Then just ask it what to do next", "toolbox", "wave") %}{% endcall %}
+<div class="split even"><section class="card sky">{{ ui.lid("How to connect", "link") }}
+<label for="address">1. Copy my address</label>
+<div class="row copy"><input id="address" value="{{ address }}" readonly><button type="button" class="go js-only" data-copy="address">{{ ui.icon("list") }}<span>Copy</span></button></div>
+<h3>2. Paste it in your AI app</h3>
+<details open><summary>Claude</summary><p>Open Settings, then Connectors. Choose <strong>Add custom connector</strong>, paste the address and press Connect.</p></details>
+<details><summary>ChatGPT</summary><p>Turn on Developer mode in the advanced settings for apps. Then add a custom MCP server, paste the address and choose OAuth. Not every ChatGPT plan has this.</p></details>
+<details><summary>Claude Code</summary><p>Run this, then type <code>/mcp</code> to log in:</p><p><code>claude mcp add --transport http juggle {{ address }}</code></p></details>
+<details><summary>Another app</summary><p>Look for “MCP server” or “connector” in its settings. Choose HTTP and paste the address.</p></details>
+<h3>3. Say yes here</h3><p>I'll ask if the app may only look, or also help.</p></section>
+<div><section class="card mint">{{ ui.lid("Try asking", "chat") }}<ul class="rows"><li>“What should I do now?”</li><li>“Add my essay, due Friday, about 3 hours.”</li><li>“I'm stuck in a meeting until 4. Fix my day.”</li></ul></section>
+<section class="card lilac">{{ ui.lid("Connected", "check", links|length ~ " now" if links else "") }}
+{% if links %}<ul class="rows">{% for link in links %}<li>{{ ui.pebble("link", "#7a4fd0") }}<span class="grow">{{ link.app_name }}<small class="muted">{{ "Looks and helps" if link.can_change else "Only looks" }}{% if link.last_used_at %} · Last used {{ link.last_used_at|my_time|show }}{% endif %}</small></span>{{ ui.post_button(url_for("ai.disconnect", link_id=link.id), "Stop", "quiet", name="Disconnect " ~ link.app_name) }}</li>{% endfor %}</ul>
+{% else %}<p class="muted">No app yet.</p>{% endif %}</section></div></div>
+{% endblock %}

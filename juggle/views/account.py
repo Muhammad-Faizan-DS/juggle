@@ -19,7 +19,7 @@ from ..models import (
 from ..resources import ALL_RESOURCES
 from ..services import autopilot, rewards
 from ..services.clock import local_now
-from .helpers import login_required, safe_next
+from .helpers import login_required, paginate, safe_next
 
 bp = Blueprint("account", __name__, url_prefix="/account")
 YEAR_IN_SECONDS = 365 * 24 * 60 * 60
@@ -65,9 +65,9 @@ def theme():
 @bp.get("/notifications")
 @login_required
 def notifications():
-    page = db.paginate(
+    page = paginate(
         select(Notification).where(Notification.user_id == g.user.id)
-        .order_by(Notification.id.desc()), per_page=25,
+        .order_by(Notification.id.desc())
     )
     return render_template("account/notifications.html", page=page)
 
@@ -98,9 +98,8 @@ def delete_notification(notification_id):
 @bp.get("/history")
 @login_required
 def history():
-    page = db.paginate(
-        select(AuditLog).where(AuditLog.user_id == g.user.id).order_by(AuditLog.id.desc()),
-        per_page=25,
+    page = paginate(
+        select(AuditLog).where(AuditLog.user_id == g.user.id).order_by(AuditLog.id.desc())
     )
     return render_template("account/history.html", page=page)
 

@@ -1,5 +1,6 @@
-"""All 49 models, grouped by module."""
+"""All 50 models, grouped by module."""
 from .accounts import AuditLog, Membership, Organization, Role, Subscription, User
+from .connections import AiConnection
 from .content import (
     ContentIdea,
     ContentItem,

@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from ..extensions import db
 from ..models import Plan, TimeEntry, UserRolePack
 from . import content_service, plan_service
+from .activity import record
 from .clock import format_minute, monday_of, to_minutes
 
 TOO_LATE = 15  # with fewer minutes left than this, unstarted work moves on
@@ -116,6 +117,13 @@ def finish(block, now):
     if block.started_at and block.day == now.date():
         block.end_minute = max(block.start_minute + 1, min(block.end_minute, to_minutes(now)))
     plan_service.set_block_status(block, "done")
+
+
+def finish_task(user, task, now):
+    task.status = "done"
+    record(user, "finished", f"task: {task}")
+    db.session.commit()
+    refresh(user, now, f"Finished {task.title}")
 
 
 # --- What is left --------------------------------------------------------------------

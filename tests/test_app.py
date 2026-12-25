@@ -78,7 +78,7 @@ def prepare_references(user, slug):
 def test_schema_has_at_least_40_connected_tables(app):
     tables = db.metadata.tables.values()
     referenced = {fk.column.table.name for t in tables for fk in t.foreign_keys}
-    assert len(tables) == 49
+    assert len(tables) == 50
     assert all(t.foreign_keys or t.name in referenced for t in tables)
 
 
@@ -463,3 +463,52 @@ def test_overlapping_commitments_warn(client, demo):
         "start_time": "11:00", "end_time": "12:30"})
     client.post("/week/2027-01-04/generate", data={"focus_role_id": ""})
     assert any("Clash" in w and "Wednesday" in w for w in latest(demo).warnings)
+
+
+def test_strange_addresses_are_not_found(client):
+    huge = "9" * 30
+    for url in (f"/manage/tasks/{huge}/edit", "/week/9999-12-27", "/content/0001-01-01",
+                f"/account/history?page={huge}", f"/manage/tasks?page={huge}"):
+        assert client.get(url).status_code == 404
+    assert client.post(f"/blocks/{huge}/done").status_code == 404
+
+
+def test_day_changed_needs_both_times_or_none(client):
+    for times in ({"start_time": "10:00"}, {"end_time": "10:00"}):
+        page = client.post("/day-changed", data={"reason": "Sick", **times})
+        assert page.status_code == 200 and "Fill in both times" in page.text
+    late = client.post("/day-changed", data={"reason": "Sick", "start_time": "11:00", "end_time": "10:00"})
+    assert "End must be later" in late.text
+    assert client.post("/day-changed", data={"reason": "Sick"}).status_code == 302
+
+
+def test_null_characters_are_removed_from_text(demo, client):
+    pillar = db.session.scalars(RESOURCES["pillars"].query(demo)).first()
+    client.post("/manage/ideas/new", data={"pillar_id": pillar.id, "title": "Good\0 idea"})
+    assert db.session.scalar(select(m.ContentIdea).filter_by(title="Good idea"))
+
+
+def test_a_clash_between_two_tabs_shows_the_latest(demo, client, monkeypatch):
+    client.post("/check-in", data={"energy": "2"})
+    monkeypatch.setattr("juggle.services.day_service.check_in_for", lambda user, day: None)  # as a second tab saw it
+    answer = client.post("/check-in", data={"energy": "4"})
+    assert answer.status_code == 302 and answer.location == "/today"
+
+
+def test_replanning_sends_one_message_per_deadline(demo, client):
+    role = demo.life_roles[0]
+    db.session.add(m.Task(user_role_id=role.id, title="Too big", estimated_minutes=9000, due_date=date(2027, 1, 6)))
+    db.session.commit()
+    for _ in range(3):
+        client.post("/week/2027-01-04/generate", data={"focus_role_id": ""})
+    messages = db.session.scalars(select(m.Notification).filter_by(user_id=demo.id)).all()
+    assert sum(n.message.startswith("'Too big'") for n in messages) == 1
+
+
+def test_buttons_keep_working_on_a_page_left_open_all_day(app):
+    assert app.config["WTF_CSRF_TIME_LIMIT"] is None
+
+
+def test_every_page_can_offer_motion_and_never_prefetches_the_export(client):
+    page = client.get("/account/").text
+    assert "data-ask-motion hidden" in page and '"not": {"href_matches": "/account/export"}' in page

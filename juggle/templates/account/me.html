@@ -3,7 +3,7 @@
 {% block content %}
 {% call ui.place(current_user.name, "Dollop's best trick: " ~ score.trick, "trophy", "cheer") %}<dl class="medals"><div class="coral"><dt>In a row</dt><dd>{{ ui.icon("flame") }}{{ score.streak }}</dd></div><div class="sunny"><dt>Stars</dt><dd>{{ ui.icon("star") }}{{ score.stars }}</dd></div></dl>{% endcall %}
 <div class="tiles">
-{% for endpoint, label, glyph, color in [("account.notifications", "Messages", "bell", "#d0386a"), ("account.settings", "My days", "sun", "#b8730a"), ("teams.index", "Teams", "people", "#2f6fd6"), ("account.history", "What I did", "list", "#3a9159"), ("account.export", "Take my data", "download", "#0f8499")] %}
+{% for endpoint, label, glyph, color in [("account.notifications", "Messages", "bell", "#d0386a"), ("account.settings", "My days", "sun", "#b8730a"), ("teams.index", "Teams", "people", "#2f6fd6"), ("ai.connect", "Connect your AI", "link", "#7a4fd0"), ("account.history", "What I did", "list", "#3a9159"), ("account.export", "Take my data", "download", "#0f8499")] %}
 <a class="tile" style="--role: {{ color }}" href="{{ url_for(endpoint) }}">{{ ui.pebble(glyph, color) }}<strong>{{ label }}</strong>{% if endpoint == "account.notifications" and unread_count %}<b class="badge">{{ unread_count }}</b>{% endif %}</a>
 {% endfor %}</div>
 <section class="card tricks sunny">{{ ui.lid("Dollop's tricks", "star", (score.goal - score.stars) ~ " stars to go" if score.goal else "You know them all") }}

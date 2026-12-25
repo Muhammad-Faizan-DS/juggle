@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from ..extensions import db
 from ..forms import LoginForm, SignupForm
 from ..models import Profile, User
-from ..services.activity import record
+from ..services.activity import record, take_turn
 from .helpers import safe_next
 
 bp = Blueprint("auth", __name__)
@@ -15,6 +15,8 @@ bp = Blueprint("auth", __name__)
 @bp.before_app_request
 def load_user():
     user_id = session.get("user_id")
+    if user_id and request.method == "POST":
+        take_turn(user_id)
     user = db.session.get(User, user_id) if user_id else None
     # After a database reset the same id can belong to someone else, so the email must match too.
     g.user = user if user and user.email == session.get("email") else None

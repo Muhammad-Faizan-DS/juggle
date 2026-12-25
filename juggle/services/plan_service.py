@@ -10,6 +10,7 @@ from ..models import (
     AvailabilityWindow,
     ContentItem,
     FixedCommitment,
+    Notification,
     PackTemplate,
     Plan,
     PlanAdjustment,
@@ -23,7 +24,7 @@ from ..models import (
     UserRolePack,
 )
 from . import planner
-from .activity import notify, record
+from .activity import notify, record, take_turn
 from .clock import local_now, monday_of, to_minutes
 
 KEEP_FOCUS = object()
@@ -352,14 +353,20 @@ class WeekBuilder:
         return self.save(number, fixed, fixed_minutes, items, requests, result)
 
     def warn_about_deadlines(self, result):
+        """One message for each deadline. Later plans update it instead of adding another."""
+        sent = db.session.scalars(
+            select(Notification).where(Notification.user_id == self.user.id)
+        ).all() if result.unplaced else []
         for item, minutes in result.unplaced:
             if item.deadline and item.deadline <= self.week[-1]:
-                message = (
-                    f"'{item.title}' is due {item.deadline:%a %d %b} but "
-                    f"{minutes} minutes do not fit."
-                )
+                subject = f"'{item.title}' is due {item.deadline:%a %d %b} but "
+                message = f"{subject}{minutes} minutes do not fit."
                 self.warnings.append(message)
-                notify(self.user.id, message)
+                earlier = next((n for n in sent if n.message.startswith(subject)), None)
+                if earlier:
+                    earlier.message = message[:300]
+                else:
+                    notify(self.user.id, message)
 
     def save(self, number, fixed, fixed_minutes, items, requests, result):
         summary, requested_total = [], 0
@@ -434,6 +441,7 @@ def merge(windows):
 
 def generate_plan(user, week_start, focus_role_id=KEEP_FOCUS, reason=None, unavailable=()):
     """Create the next version of a week's plan and commit it."""
+    take_turn(user.id)
     plan = get_plan(user, week_start)
     if plan is None:
         starts_on = max(week_start, local_now(user).date())

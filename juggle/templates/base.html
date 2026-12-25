@@ -9,6 +9,8 @@
   <link rel="preload" href="{{ url_for('static', filename='fonts/poppins-600.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  {# Fetch a page as the finger goes down, so it is ready sooner. #}
+  <script type="speculationrules">{"prefetch": [{"where": {"and": [{"href_matches": "/*"}, {"not": {"href_matches": "/account/export"}}]}, "eagerness": "conservative"}]}</script>
 </head>
 {% macro tab(endpoint, label, glyph, tone, prefixes) %}
 <a href="{{ url_for(endpoint) }}" class="{{ tone }}"{% if request.endpoint and request.endpoint.startswith(prefixes) %} aria-current="page"{% endif %}><span class="badge-icon">{{ ui.icon(glyph) }}</span><span class="label">{{ label }}</span></a>
@@ -23,7 +25,7 @@
   {{ tab("plans.week_now", "Week", "week", "sky", ("plans.week", "plans.review")) }}
   {{ tab("content.current", "Posts", "horn", "coral", ("content.",)) }}
   {{ tab("manage.hub", "My setup", "sliders", "lilac", ("manage.", "onboarding.")) }}
-  {{ tab("account.me", "Me", "me", "pink", ("account.", "teams.")) }}
+  {{ tab("account.me", "Me", "me", "pink", ("account.", "teams.", "ai.")) }}
 </nav>
 {% endif %}
   <div class="row">
@@ -40,6 +42,8 @@
 {% set path = request.endpoint or "" %}
 {% set tone = 'sky' if path.startswith(('plans.week', 'plans.review')) else 'coral' if path.startswith('content.') else 'lilac' if path.startswith(('manage.', 'onboarding.')) else 'pink' if path.startswith(('account.', 'teams.')) else 'mint' %}
 <main id="main" class="{{ tone }}">
+  <div class="flash ask" data-ask-motion hidden>{{ ui.dollop("wave") }}<span>Your device has animations off, so I'm standing still. Can I move?</span>
+  <span class="row"><button type="button" class="go" data-motion="on">Yes, move</button><button type="button" data-motion="off">Stay still</button></span></div>
   <div class="flashes" data-region="flashes">
   {% for category, message in get_flashed_messages(with_categories=true) %}
   <p class="flash {{ category }}" role="status"{% if category == "party" %} data-party{% endif %}>{{ ui.dollop("oops" if category == "error" else "cheer") }}<span>{{ message }}</span></p>

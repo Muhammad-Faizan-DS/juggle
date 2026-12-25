@@ -77,6 +77,7 @@ Without `DATABASE_URL`, Vercel uses a temporary SQLite file that is lost on ever
 - **Content plan:** posting times, ideas and posts for each platform (no automatic posting)
 - **Teams:** coaches can view and comment on the plans of people who accept an invitation.
   Personal blocks show only as "Private"
+- **Connect your AI:** Claude, ChatGPT and other apps that speak MCP can read the plan and help with it
 - **Your data:** JSON export, activity history, account deletion
 
 ## How the planner works
@@ -98,6 +99,24 @@ Without `DATABASE_URL`, Vercel uses a temporary SQLite file that is lost on ever
   yet, work in progress, a task to confirm, planned work, a post that is due, a routine,
   a class or shift, free time, or the end of the day.
 
+## Connecting an AI app (MCP)
+
+Juggle is an [MCP](https://modelcontextprotocol.io) server at `/mcp`. A person copies the address
+from **Me > Connect your AI**, pastes it in their AI app, logs in to Juggle and says whether the
+app may only look or also help. The AI app does the thinking; Juggle itself still uses no AI.
+
+- `services/ai_tools.py` has the 15 tools, such as `get_now`, `add_task` and `replan_today`. New
+  records go through the same forms as the website. No tool deletes anything, and "What I did"
+  shows what an app added or changed.
+- `services/ai_access.py` handles access (OAuth 2.1 with PKCE). The app never sees the password.
+  One-time codes last 5 minutes and access keys 1 hour. The database holds only their
+  fingerprints. A connection that is not used for 60 days ends.
+- `views/ai.py` speaks MCP version 2026-07-28 and the older 2025 versions.
+- Web AI apps need a public https address. Apps on the same computer can also use
+  `http://localhost:5000/mcp`.
+- A database made before this feature needs one new table: run `flask init-db` once. It keeps
+  the existing data.
+
 ## Stars and tricks
 
 `juggle/services/rewards.py` counts stars from work that is already saved: 10 for finished work,
@@ -117,6 +136,8 @@ work also takes its stars back. Dollop learns a new way to juggle at 30, 100, 25
 - Enter presses the main button on Now, so a day can be followed with one key.
 - Every page opens with a small scene (`ui.place` in `macros.html`) whose props come from
   `props.svg`. Posts are shown by day, and My setup shows how many records each list has.
+- Pages flow into each other with the browser's View Transitions, and `app.js` lets the mouse
+  wheel glide. If the device has animations off, Juggle stands still and offers to turn motion on.
 - **Me > Sound** turns the short sounds off. `app.js` makes the notes, so there are no sound files.
 - **Me > Animation** turns animation on or off. By default it follows the device's
   reduced-motion setting.
@@ -128,9 +149,9 @@ work also takes its stars back. Dollop learns a new way to juggle at 30, 100, 25
 app.py                  Entry point
 juggle/
   __init__.py           Application factory and commands
-  models/               49 SQLAlchemy models in 8 modules
-  services/             Planning, autopilot, guide, setup and content logic
-  views/                7 blueprints
+  models/               50 SQLAlchemy models in 9 modules
+  services/             Planning, autopilot, guide, setup, content and AI access
+  views/                8 blueprints
   resources.py          Describes each record type for the shared CRUD pages
   forms.py              Forms and server-side validation
   seed.py               Role packs, questions and demo data
@@ -138,7 +159,7 @@ juggle/
 tests/
 ```
 
-## Database: 49 tables
+## Database: 50 tables
 
 | Module | Models |
 |---|---|
@@ -148,6 +169,7 @@ tests/
 | planning | LifeArea, Goal, GoalTarget, PlanTemplate, TemplateItem, PlanningRule, Plan, PlanVersion |
 | schedule | AvailabilityWindow, FixedCommitment, Routine, RoutineStep, RoutineLog, TimeBlock |
 | work | Project, Milestone, Task, TaskDependency, RecurrenceRule, TimeEntry |
+| connections | AiConnection |
 | content | Platform, PlatformAccount, ContentPillar, ContentIdea, ContentItem, PostingSlot, PlatformPost, PostMetric |
 | review | CheckIn, WeeklyReview, PlanAdjustment, CoachComment, Notification |
 

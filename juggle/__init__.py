@@ -6,7 +6,10 @@ from pathlib import Path
 
 import click
 from dotenv import load_dotenv
-from flask import Flask, render_template
+from flask import Flask, flash, redirect, render_template, request, url_for
+from sqlalchemy.exc import IntegrityError
+from werkzeug.exceptions import InternalServerError
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .extensions import csrf, db
 
@@ -21,6 +24,7 @@ def create_app(config=None):
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
     app.config.update(
         SQLALCHEMY_DATABASE_URI=database_uri(),
+        WTF_CSRF_TIME_LIMIT=None,  # Now stays open all day, so its buttons must keep working
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE") == "1",
@@ -35,16 +39,18 @@ def create_app(config=None):
         app.config.get("SECRET_KEY") or os.getenv("SECRET_KEY") or local_secret_key(app)
     )
 
+    if on_vercel:  # Vercel ends HTTPS before us, so read the real scheme from its header
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=0, x_proto=1)
     db.init_app(app)
     csrf.init_app(app)
 
     from . import models  # noqa: F401  (registers every table)
     from .template_helpers import register_template_helpers
-    from .views.helpers import DateConverter
-    from .views import account, auth, content, manage, onboarding, plans, teams
+    from .views.helpers import DateConverter, IdConverter
+    from .views import account, ai, auth, content, manage, onboarding, plans, teams
 
-    app.url_map.converters["date"] = DateConverter
-    for module in (auth, onboarding, plans, content, manage, teams, account):
+    app.url_map.converters.update(date=DateConverter, int=IdConverter)
+    for module in (auth, onboarding, plans, content, manage, teams, account, ai):
         app.register_blueprint(module.bp)
     register_template_helpers(app)
     register_error_pages(app)
@@ -92,8 +98,20 @@ def register_error_pages(app):
 
     def show(error):
         code = getattr(error, "code", 500)
+        if code == 500:  # the failed query would break the error page too
+            db.session.rollback()
         return render_template("error.html", code=code, message=messages[code]), code
 
+    def already_saved(error):
+        """The same button was pressed twice, or in two tabs. The first press has done the work."""
+        db.session.rollback()
+        app.logger.warning("Two changes clashed: %s", error.orig)
+        if request.method != "POST":
+            return show(InternalServerError())
+        flash("That was already saved. Here is the latest.", "info")
+        return redirect(url_for("plans.today"))
+
+    app.register_error_handler(IntegrityError, already_saved)
     for code in messages:
         app.register_error_handler(code, show)
 

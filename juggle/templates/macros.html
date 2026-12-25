@@ -111,7 +111,7 @@
 {% endmacro %}
 
 {% macro all_fields(form) %}
-{{ form.hidden_tag() }}
+{{ csrf() }}
 {% for f in form if f.type != "CSRFTokenField" %}{{ field(f) }}{% endfor %}
 {% endmacro %}
 

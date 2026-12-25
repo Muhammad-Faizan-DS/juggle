@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Connect {{ app.name }}{% endblock %}
+{% block content %}
+<div class="narrow gate">{{ ui.dollop("wave") }}<h1>Let “{{ app.name }}” in?</h1>
+<form method="post" class="card">{{ ui.csrf() }}
+<ul class="rows">
+<li>{{ ui.pebble("week", "#2f6fd6") }}<span class="grow">It can see your plan, tasks and roles</span></li>
+{% if may_change %}<li>{{ ui.pebble("pencil", "#3a9159") }}<span class="grow">It can add things, move work and mark it done</span></li>{% endif %}
+<li>{{ ui.pebble("close", "#d0386a") }}<span class="grow">It can't delete anything or see your password</span></li>
+</ul>
+{% if is_local %}<p>Your answer goes to an <strong>app on this computer</strong>. Only say yes if you just started this yourself.</p>
+{% else %}<p>Your answer goes to <strong>{{ host }}</strong>. Only say yes if you know this site.</p>{% endif %}
+{% if may_change %}<button name="answer" value="help" class="go wide">Yes, let it help</button>{% endif %}
+<div class="row center"><button name="answer" value="look" class="{{ 'quiet' if may_change else 'go' }}">Only let it look</button><button name="answer" value="no" class="quiet">No</button></div></form>
+<p class="muted">You are {{ current_user.name }}. You can stop this at any time in Me.</p></div>
+{% endblock %}

@@ -13,6 +13,8 @@ function setMotion() {
   const choice = localStorage.getItem("motion") || "auto"; // "on", "off" or "auto"
   root.classList.toggle("calm", choice === "auto" ? deviceCalm.matches : choice === "off");
   $$("[data-motion]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.motion === choice)));
+  const ask = $("[data-ask-motion]"); // many computers have this switched off without the person knowing
+  if (ask) ask.hidden = Boolean(localStorage.getItem("motion")) || !deviceCalm.matches;
 }
 
 document.addEventListener("click", (event) => {
@@ -23,6 +25,68 @@ document.addEventListener("click", (event) => {
 });
 deviceCalm.addEventListener("change", setMotion);
 setMotion();
+
+// --- Flow: the mouse wheel glides to a stop. Touch and touchpads already do this ----------
+
+let glideTo = 0, gliding = 0;
+
+function scrollsItself(element, down) {
+  for (let box = element; box && box !== document.body && box !== root; box = box.parentElement) {
+    const room = down ? box.scrollHeight - box.clientHeight - box.scrollTop > 1 : box.scrollTop > 0;
+    if (room && /auto|scroll/.test(getComputedStyle(box).overflowY)) return true;
+  }
+  return false;
+}
+
+addEventListener("wheel", (event) => {
+  const lines = event.deltaMode === 1;
+  const isWheel = lines || (Math.abs(event.deltaY) >= 50 && !event.deltaX);
+  if (!isWheel || event.ctrlKey || event.shiftKey || event.defaultPrevented || isCalm()) return stopGlide();
+  if ($("[popover]:popover-open") || scrollsItself(event.target, event.deltaY > 0)) return stopGlide();
+  event.preventDefault();
+  const step = event.deltaY * (lines ? 36 : 1);
+  const end = root.scrollHeight - innerHeight;
+  glideTo = Math.max(0, Math.min(end, (gliding ? glideTo : scrollY) + step));
+  if (!gliding) glide(performance.now(), scrollY);
+}, { passive: false });
+
+function glide(before, place) {
+  gliding = requestAnimationFrame((now) => {
+    // The same feel at 60 and 144 frames a second.
+    const next = place + (glideTo - place) * (1 - Math.exp(-(now - before) / 110));
+    const done = Math.abs(glideTo - next) < 0.5;
+    scrollTo({ top: done ? glideTo : next, behavior: "instant" });
+    if (done) gliding = 0;
+    else glide(now, next);
+  });
+}
+
+function stopGlide() {
+  cancelAnimationFrame(gliding);
+  gliding = 0;
+}
+["keydown", "pointerdown", "touchstart"].forEach((name) => addEventListener(name, stopGlide, { passive: true }));
+
+// Cards below the screen rise in once, the first time the page reaches them.
+function riseIn() {
+  if (isCalm()) return;
+  const seen = new IntersectionObserver((entries) => {
+    entries.filter((entry) => entry.isIntersecting).forEach(({ target }, turn) => {
+      seen.unobserve(target);
+      target.style.setProperty("--turn", Math.min(turn, 6));
+      target.classList.replace("waits", "rises");
+      target.addEventListener("animationend", (event) => event.target === target && target.classList.remove("rises"));
+    });
+  }, { rootMargin: "0px 0px -40px" });
+  $$("main :is(.card, .tile, .add, .roles a, .things > li)").forEach((card) => {
+    if (card.parentElement.closest(".card") || card.getBoundingClientRect().top < innerHeight) return;
+    card.classList.add("waits");
+    seen.observe(card);
+  });
+}
+
+// Someone who turned animation off gets plain page changes too.
+addEventListener("pageswap", (event) => { if (isCalm()) event.viewTransition?.skipTransition(); });
 
 // --- Sound: short notes made here, so there are no files to load -------------------
 
@@ -61,6 +125,19 @@ document.addEventListener("click", (event) => {
 });
 setSound();
 
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-copy]");
+  if (!button) return;
+  const field = document.getElementById(button.dataset.copy), label = $("span", button);
+  field.select(); // still helps where copying is not allowed
+  try {
+    await navigator.clipboard.writeText(field.value);
+    label.textContent = "Copied";
+    play([4, 9]);
+    setTimeout(() => { label.textContent = "Copy"; }, 2000);
+  } catch { /* the address is selected, so it can be copied by hand */ }
+});
+
 // --- Live forms: send, then swap in the parts of the page that changed ----------
 
 document.addEventListener("submit", async (event) => {
@@ -81,8 +158,11 @@ document.addEventListener("submit", async (event) => {
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
     if (new URL(response.url).pathname !== location.pathname) return location.assign(response.url);
     swap(page);
-  } catch {
-    location.reload(); // show what the server really has
+  } catch (error) {
+    if (!(error instanceof TypeError)) return location.reload(); // show what the server really has
+    delete form.dataset.busy; // no connection, so stay here and let them press again
+    button?.classList.remove("is-busy");
+    tell("No connection", "Nothing was lost. Try again in a moment.");
   }
 });
 
@@ -126,6 +206,14 @@ function praise({ caught, total }, isWork) {
   return ["", "Caught it!", "Two down!", "Hat trick!"][caught] || ["Clean catch!", "Smooth hands!", "Still going!"][caught % 3];
 }
 
+function tell(title, text) {
+  const box = $("[data-win]");
+  box.replaceChildren(...[["strong", title], ["small", text]].map(([tag, words]) => Object.assign(document.createElement(tag), { textContent: words })));
+  box.className = "win is-note is-open";
+  clearTimeout(winTimer);
+  winTimer = setTimeout(() => box.classList.remove("is-open"), 4000);
+}
+
 function win(before, after) {
   const box = $("[data-win]"), learned = after.level > before.level;
   const isWork = after.caught > before.caught, lastOne = isWork && after.caught === after.total;
@@ -139,6 +227,7 @@ function win(before, after) {
   const bar = Object.assign(document.createElement("div"), { className: "tube", innerHTML: "<i></i>" });
   bar.firstChild.style.setProperty("--level", learned ? 0 : before.share);
   box.append(bar);
+  box.classList.remove("is-note");
   box.classList.toggle("is-big", learned);
   box.classList.add("is-open");
   requestAnimationFrame(() => requestAnimationFrame(() => bar.firstChild.style.setProperty("--level", after.share)));
@@ -494,4 +583,5 @@ if (themeSwitch && root.dataset.theme === "auto" && matchMedia("(prefers-color-s
 
 root.classList.add("js");
 prepare();
+riseIn();
 if ($("[data-party]")) party();

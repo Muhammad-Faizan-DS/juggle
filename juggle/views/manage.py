@@ -12,10 +12,9 @@ from ..resources import count_records, get_resource
 from ..services import autopilot, plan_service
 from ..services.activity import record
 from ..services.clock import local_now
-from .helpers import login_required, safe_next
+from .helpers import login_required, paginate, safe_next
 
 bp = Blueprint("manage", __name__, url_prefix="/manage")
-PER_PAGE = 25
 AFFECTS_PLAN = {
     "roles", "tasks", "recurring", "dependencies", "commitments", "routines", "steps",
     "availability", "rules", "content", "accounts", "slots", "ideas",
@@ -113,9 +112,8 @@ def index(slug):
     loading = [
         joinedload(getattr(resource.model, name)) for name in resource.columns if name in relations
     ]
-    page = db.paginate(
+    page = paginate(
         resource.query(g.user).options(*loading).order_by(resource.model.id.desc()),
-        per_page=PER_PAGE, max_per_page=PER_PAGE,
     )
     return render_template("manage/index.html", resource=resource, page=page)
 

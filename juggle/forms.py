@@ -23,7 +23,6 @@ from wtforms.validators import (
     NumberRange,
     Optional,
     Regexp,
-    ValidationError,
 )
 from wtforms.widgets import CheckboxInput, ColorInput, ListWidget
 
@@ -49,12 +48,26 @@ def timezone_choices():
     return [(name, name.replace("_", " ")) for name in sorted(available_timezones())]
 
 
+def drop_null(value):
+    """Postgres refuses text that contains a null character."""
+    return value.replace("\0", "") if isinstance(value, str) else value
+
+
+class Form(FlaskForm):
+    """The base of every form here."""
+
+    class Meta(FlaskForm.Meta):
+        def bind_field(self, form, unbound_field, options):
+            filters = [drop_null, *unbound_field.kwargs.get("filters", [])]
+            return unbound_field.bind(form=form, **{**options, "filters": filters})
+
+
 class CheckboxListField(SelectMultipleField):
     widget = ListWidget(prefix_label=False)
     option_widget = CheckboxInput()
 
 
-class SignupForm(FlaskForm):
+class SignupForm(Form):
     name = StringField(
         "Your name", filters=[strip], validators=[DataRequired(), Length(max=80)],
         render_kw={"autocomplete": "name"},
@@ -74,7 +87,7 @@ class SignupForm(FlaskForm):
     )
 
 
-class LoginForm(FlaskForm):
+class LoginForm(Form):
     email = EmailField(
         "Email", filters=[strip], validators=[DataRequired()], render_kw={"autocomplete": "email"}
     )
@@ -83,11 +96,11 @@ class LoginForm(FlaskForm):
     )
 
 
-class RolesForm(FlaskForm):
+class RolesForm(Form):
     packs = CheckboxListField("Roles", coerce=int)
 
 
-class CustomRoleForm(FlaskForm):
+class CustomRoleForm(Form):
     name = StringField("What is this role called?", filters=[strip], validators=[DataRequired(), Length(max=60)])
     weekly_hours = IntegerField(
         "Flexible hours a week", default=5, validators=[InputRequired(), NumberRange(0, 100)]
@@ -100,7 +113,7 @@ class CustomRoleForm(FlaskForm):
     has_goals = BooleanField("It has goals I want to measure")
 
 
-class ProfileForm(FlaskForm):
+class ProfileForm(Form):
     name = StringField("Name", filters=[strip], validators=[DataRequired(), Length(max=80)])
     timezone = SelectField("Timezone", choices=timezone_choices)
     wake_time = TimeField("Wake up", validators=[InputRequired()])
@@ -112,23 +125,28 @@ class ProfileForm(FlaskForm):
     buffer_percent = IntegerField("Free time to keep empty (%)", validators=[InputRequired(), NumberRange(0, 80)])
 
 
-class FocusForm(FlaskForm):
+class FocusForm(Form):
     focus_role_id = SelectField("Focus role", coerce=optional_int, validators=[Optional()])
 
 
-class DayChangedForm(FlaskForm):
+class DayChangedForm(Form):
     reason = StringField("In your words", filters=[strip], validators=[DataRequired(), Length(max=200)])
     start_time = TimeField("Not free from", validators=[Optional()])
     end_time = TimeField("until", validators=[Optional()])
 
-    def validate_end_time(self, field):
-        if bool(field.data) != bool(self.start_time.data):
-            raise ValidationError("Fill in both times, or leave both empty.")
-        if field.data and field.data <= self.start_time.data:
-            raise ValidationError("End must be later than start.")
+    def validate(self, extra_validators=None):
+        """Checked here because an empty optional field skips its own checks."""
+        if not super().validate(extra_validators):
+            return False
+        start, end = self.start_time.data, self.end_time.data
+        if (start is None) != (end is None):
+            self.end_time.errors = ["Fill in both times, or leave both empty."]
+        elif end is not None and end <= start:
+            self.end_time.errors = ["End must be later than start."]
+        return not self.end_time.errors
 
 
-class CheckInForm(FlaskForm):
+class CheckInForm(Form):
     energy = SelectField(
         "Energy today", coerce=int, default=3,
         choices=[(1, "1 - Empty"), (2, "2 - Low"), (3, "3 - Okay"), (4, "4 - Good"), (5, "5 - Great")],
@@ -142,21 +160,21 @@ class ReviewForm(FocusForm):
     lower_targets = BooleanField("Use the suggested smaller targets")
 
 
-class OrganizationForm(FlaskForm):
+class OrganizationForm(Form):
     name = StringField("Team name", filters=[strip], validators=[DataRequired(), Length(max=100)])
     description = StringField("Description", filters=[strip_or_none], validators=[Optional(), Length(max=300)])
 
 
-class InviteForm(FlaskForm):
+class InviteForm(Form):
     email = EmailField("Their email", filters=[strip], validators=[DataRequired(), EMAIL_PATTERN])
     role_id = SelectField("Access", coerce=int)
 
 
-class CommentForm(FlaskForm):
+class CommentForm(Form):
     body = TextAreaField("Comment", filters=[strip], validators=[DataRequired(), Length(max=500)])
 
 
-class DeleteAccountForm(FlaskForm):
+class DeleteAccountForm(Form):
     password = PasswordField("Your password", validators=[InputRequired()])
 
 
@@ -207,7 +225,7 @@ def make_field(field, user):
 
 def resource_form(resource, user, **kwargs):
     attributes = {field.name: make_field(field, user) for field in resource.fields}
-    return type("ResourceForm", (FlaskForm,), attributes)(**kwargs)
+    return type("ResourceForm", (Form,), attributes)(**kwargs)
 
 
 NUMBER_LIMITS = {
@@ -242,4 +260,4 @@ def question_field(question, value):
 
 
 def intake_form(fields):
-    return type("IntakeForm", (FlaskForm,), fields)()
+    return type("IntakeForm", (Form,), fields)()
